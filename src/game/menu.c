@@ -106,14 +106,14 @@ static void start_menu_draw(void)
     canvas_window(20, 0, 10, rows * 2 + 2, WIN_STD);
     for (int r = 0; r < rows; r++) {
         int i = start_scroll + r, y = 8 + r * LINE_H;
-        if (start_items[i] == SM_ADMIN) text_draw_col(172, y, START_NAMES[SM_ADMIN], INK_RED, INK_RED_SH);
-        else text_draw(172, y, START_NAMES[start_items[i]]);
+        if (start_items[i] == SM_ADMIN) text_draw_col(174, y, START_NAMES[SM_ADMIN], INK_RED, INK_RED_SH);
+        else text_draw(174, y, START_NAMES[start_items[i]]);
         if (start_items[i] == SM_LORE && lore_unread_count())
-            text_draw_col(226, y, "*", INK_RED, INK_RED_SH);
-        if (i == start_cursor) text_draw(163, y, "{");
+            text_draw_col(229, y, "*", INK_RED, INK_RED_SH);
+        if (i == start_cursor) text_draw(167, y, "{");
     }
-    if (start_scroll > 0) text_draw_col(218, 0, "^", INK_BLUE, INK_BLUE_SH);
-    if (start_scroll + rows < start_count) text_draw_col(218, rows * 16 + 2, "}", INK_BLUE, INK_BLUE_SH);
+    if (start_scroll > 0) text_draw_col(227, 4, "^", INK_BLUE, INK_BLUE_SH);
+    if (start_scroll + rows < start_count) text_draw_col(227, rows * 16 - 2, "}", INK_BLUE, INK_BLUE_SH);
     /* the clock */
     canvas_window(0, 0, 12, 3, WIN_STD);
     time_text(buf);
@@ -300,6 +300,7 @@ static void start_menu_update(void)
     }
     if (start_card) {
         if (key_hit(KEY_A) || key_hit(KEY_B) || key_hit(KEY_START)) {
+            sfx_play(SFX_PAGE);
             start_card = 0;
             canvas_clear();
             start_menu_draw();
@@ -307,7 +308,7 @@ static void start_menu_update(void)
         return;
     }
     if (key_hit(KEY_START) || key_hit(KEY_B)) {
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_MENU_CLOSE);
         start_menu_close();
         return;
     }
@@ -423,8 +424,8 @@ static void options_redraw(void)
         text_draw_center(192, y - 3, o->names[*o->value % o->count]);
         text_draw_col(222, y - 3, ">", INK_BLUE, INK_BLUE_SH);
     }
-    if (opt_scroll > 0) text_draw_col(112, 20, "^", INK_BLUE, INK_BLUE_SH);
-    if (opt_scroll + OPT_VISIBLE < OPT_ROWS) text_draw_col(112, 106, "}", INK_BLUE, INK_BLUE_SH);
+    if (opt_scroll > 0) text_draw_col(136, 28, "^", INK_BLUE, INK_BLUE_SH);
+    if (opt_scroll + OPT_VISIBLE < OPT_ROWS) text_draw_col(136, 104, "}", INK_BLUE, INK_BLUE_SH);
     canvas_window(0, 15, CANVAS_COLS, 5, WIN_STD);
     text_draw(16, 124, OPT_ROWS_DEF[opt_cursor].help);
 }
@@ -450,11 +451,11 @@ static void options_update(void)
         *o->value = (u8)((*o->value % o->count + o->count + change) % o->count);
     }
     if (old != opt_cursor || change) {
-        sfx_play(SFX_CURSOR);
+        sfx_play(change ? SFX_TAB : SFX_CURSOR);
         options_redraw();
     }
     if (key_hit(KEY_B) || key_hit(KEY_START)) {
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_MENU_CLOSE);
         canvas_clear();
         start_menu_open();
     }
@@ -512,17 +513,17 @@ static void party_draw_panel(int i)
         small_text_draw(48, 28, buf);
         if (m->status) draw_status_badge(6, 5, m->status);
         else if (m->hp == 0) text_draw_col(44, 38, "DOZE", INK_RED, INK_RED_SH);
-        text_draw(12, 56, kin_name(m));
+        text_draw_fit(12, 56, kin_name(m), 76);
         menu_hp_bar(40, 74, 48, m->hp, m->max_hp);
         mon_hp_text(buf, m);
         small_text_draw(90 - small_text_width(buf), 78, buf);
     } else {
-        text_draw(138, y + 3, kin_name(m));
-        if (m->status) text_draw_col(206, y + 3, STATUS_NAMES[m->status], INK_RED, INK_RED_SH);
-        else if (m->hp == 0) text_draw_col(200, y + 3, "DOZE", INK_RED, INK_RED_SH);
+        text_draw_fit(138, y + 2, kin_name(m), (m->status || m->hp == 0) ? 58 : 88);
+        if (m->status) text_draw_col(202, y + 2, STATUS_NAMES[m->status], INK_RED, INK_RED_SH);
+        else if (m->hp == 0) text_draw_col(200, y + 2, "DOZE", INK_RED, INK_RED_SH);
         mon_level_text(buf, m);
-        small_text_draw(138, y + 15, buf);
-        menu_hp_bar(162, y + 17, 32, m->hp, m->max_hp);
+        small_text_draw(136, y + 15, buf);
+        menu_hp_bar(159, y + 17, 28, m->hp, m->max_hp);
         mon_hp_text(buf, m);
         small_text_draw(229 - small_text_width(buf), y + 14, buf);
     }
@@ -552,8 +553,11 @@ static void party_screen_open(int ctx, int item)
     pscr.ctx = ctx;
     pscr.item = item;
     pscr.state = PS_SELECT;
-    if (ctx == PCTX_BATTLE_SWITCH || ctx == PCTX_BATTLE_FORCED) pscr.cursor = battle.ally;
-    else pscr.cursor = 0;
+    if (ctx == PCTX_BATTLE_SWITCH) {
+        pscr.cursor = (battle.pair && pair_choice == 1) ? battle.ally2 : battle.ally;
+    } else if (ctx == PCTX_BATTLE_FORCED) {
+        pscr.cursor = (battle.pair && party[battle.ally].hp > 0) ? battle.ally2 : battle.ally;
+    } else pscr.cursor = 0;
     if (pscr.cursor >= party_count) pscr.cursor = 0;
     game_mode = MODE_PARTY;
     for (int i = 0; i < party_count; i++) load_monster_icon(i, party[i].species);
@@ -625,9 +629,16 @@ static void party_submenu_choose(int c)
     }
     if (str_eq(pick, "SHIFT")) {
         const Monster *m = &party[pscr.cursor];
-        if (m->hp == 0 || pscr.cursor == battle.ally) {
+        if (m->hp == 0 || pscr.cursor == battle.ally ||
+            (battle.pair && pscr.cursor == battle.ally2)) {
             pscr.state = PS_DIALOG;
             dlg_say(m->hp == 0 ? "It's dozing and can't go out!" : "It's already out there!");
+            return;
+        }
+        if (battle.pair && pair_choice == 1 && pair_choices[0].kind == ACT_SWITCH &&
+            pair_choices[0].slot == pscr.cursor) {
+            pscr.state = PS_DIALOG;
+            dlg_say("Your partner is already switching to that kin!");
             return;
         }
         party_close(pscr.cursor);
@@ -666,16 +677,21 @@ static void party_screen_update(void)
     if (key_hit(KEY_LEFT) && pscr.cursor > 0) pscr.cursor = 0;
     if (key_hit(KEY_RIGHT) && pscr.cursor == 0 && party_count > 1) pscr.cursor = 1;
     if (old != pscr.cursor) {
+        sfx_play(SFX_CURSOR);
         party_draw_panel(old);
         party_draw_panel(pscr.cursor);
     }
     if (key_hit(KEY_B)) {
         if (pscr.state == PS_SWITCH) {
+            sfx_play(SFX_CANCEL);
             pscr.state = PS_SELECT;
             party_redraw();
             return;
         }
-        if (pscr.ctx != PCTX_BATTLE_FORCED) party_close(-1);
+        if (pscr.ctx != PCTX_BATTLE_FORCED) {
+            sfx_play(SFX_MENU_CLOSE);
+            party_close(-1);
+        }
         return;
     }
     if (!key_hit(KEY_A)) return;
@@ -685,11 +701,15 @@ static void party_screen_update(void)
             party[pscr.cursor] = party[pscr.switch_from];
             party[pscr.switch_from] = t;
             for (int i = 0; i < party_count; i++) load_monster_icon(i, party[i].species);
+            sfx_play(SFX_EQUIP);
+        } else {
+            sfx_play(SFX_CANCEL);
         }
         pscr.state = PS_SELECT;
         party_redraw();
         return;
     }
+    sfx_play(SFX_CONFIRM);
     switch (pscr.ctx) {
     case PCTX_FIELD:
     case PCTX_BATTLE_SWITCH:
@@ -699,6 +719,10 @@ static void party_screen_update(void)
         if (party[pscr.cursor].hp == 0) {
             pscr.state = PS_DIALOG;
             dlg_say("It's dozing and can't go out!");
+        } else if ((party[battle.ally].hp > 0 && pscr.cursor == battle.ally) ||
+                   (battle.pair && party[battle.ally2].hp > 0 && pscr.cursor == battle.ally2)) {
+            pscr.state = PS_DIALOG;
+            dlg_say("It's already out there!");
         } else {
             party_close(pscr.cursor);
         }
@@ -933,7 +957,7 @@ static void summary_redraw(void)
                 continue;
             }
             draw_type_badge(11, ry / 8, MOVES[mv].type);
-            text_draw(124, ry, MOVES[mv].name);
+            text_draw_fit(124, ry, MOVES[mv].name, 80);
             buf[0] = 0;
             str_put_int(buf, m->pp[i]);
             str_put(buf, "/");
@@ -975,6 +999,7 @@ static void summary_open(int slot, int return_mode)
     game_mode = MODE_SUMMARY;
     gems_load();
     summary_redraw();
+    sfx_play_cry(sum_mon()->species, CRY_NORMAL);
 }
 
 /* Summary of a kin on the Shelf (storage index i); B goes back to the Shelf. */
@@ -989,6 +1014,7 @@ static void summary_open_shelf(int i)
     game_mode = MODE_SUMMARY;
     gems_load();
     summary_redraw();
+    sfx_play_cry(sum_mon()->species, CRY_NORMAL);
 }
 
 static void pc_summary_back(int slot);
@@ -1023,19 +1049,25 @@ static void summary_update(void)
         }
         return;
     }
-    if (key_hit(KEY_LEFT)) { sum.page = (sum.page + SUM_PAGES - 1) % SUM_PAGES; redraw = 1; }
-    if (key_hit(KEY_RIGHT)) { sum.page = (sum.page + 1) % SUM_PAGES; redraw = 1; }
+    int page_chg = 0, slot_chg = 0;
+    if (key_hit(KEY_LEFT)) { sum.page = (sum.page + SUM_PAGES - 1) % SUM_PAGES; page_chg = redraw = 1; }
+    if (key_hit(KEY_RIGHT)) { sum.page = (sum.page + 1) % SUM_PAGES; page_chg = redraw = 1; }
     if (sum.page == SUM_MOVES) {
         int moves = monster_move_count(sum_mon());
         if (key_rep(KEY_UP) && sum.move_cursor > 0) { sum.move_cursor--; redraw = 1; }
         if (key_rep(KEY_DOWN) && sum.move_cursor < moves - 1) { sum.move_cursor++; redraw = 1; }
-        if (key_hit(KEY_L) && sum.slot > 0) { sum.slot--; sum.move_cursor = 0; redraw = 1; }
-        if (key_hit(KEY_R) && sum.slot < n - 1) { sum.slot++; sum.move_cursor = 0; redraw = 1; }
+        if (key_hit(KEY_L) && sum.slot > 0) { sum.slot--; sum.move_cursor = 0; slot_chg = redraw = 1; }
+        if (key_hit(KEY_R) && sum.slot < n - 1) { sum.slot++; sum.move_cursor = 0; slot_chg = redraw = 1; }
     } else {
-        if (key_rep(KEY_UP) && sum.slot > 0) { sum.slot--; redraw = 1; }
-        if (key_rep(KEY_DOWN) && sum.slot < n - 1) { sum.slot++; redraw = 1; }
+        if (key_rep(KEY_UP) && sum.slot > 0) { sum.slot--; slot_chg = redraw = 1; }
+        if (key_rep(KEY_DOWN) && sum.slot < n - 1) { sum.slot++; slot_chg = redraw = 1; }
     }
-    if (redraw) summary_redraw();
+    if (key_hit(KEY_A)) sfx_play_cry(sum_mon()->species, CRY_NORMAL);
+    if (redraw) {
+        sfx_play(page_chg ? SFX_TAB : SFX_CURSOR);
+        if (slot_chg) sfx_play_cry(sum_mon()->species, CRY_NORMAL);
+        summary_redraw();
+    }
 }
 
 static void summary_draw(void)
@@ -1185,8 +1217,8 @@ static void bag_redraw(void)
             small_text_draw(208 - small_text_width(buf), y + 4, buf);
         }
     }
-    if (BAG_SCROLL > 0) text_draw_col(214, 0, "^", INK_BLUE, INK_BLUE_SH);
-    if (BAG_SCROLL + BAG_ROWS < bscr.count) text_draw_col(214, 98, "}", INK_BLUE, INK_BLUE_SH);
+    if (BAG_SCROLL > 0) text_draw_col(214, 4, "^", INK_BLUE, INK_BLUE_SH);
+    if (BAG_SCROLL + BAG_ROWS < bscr.count) text_draw_col(214, 95, "}", INK_BLUE, INK_BLUE_SH);
 
     /* bottom: icon and description */
     canvas_window(0, 14, CANVAS_COLS, 6, WIN_STD);
@@ -1263,6 +1295,11 @@ static void bag_use(int item)
     if (bscr.ctx == BAGCTX_BATTLE) {
         if (!item_battle_usable(item)) {
             bag_say("You can't use that here.");
+            return;
+        }
+        if (k == IK_LANTERN && !can_use_lantern()) {
+            sfx_play(SFX_ERROR);
+            bag_say("You can't offer a lantern in a warden bout!");
             return;
         }
         if (k == IK_LANTERN || k == IK_XSTAT) {
@@ -1351,14 +1388,14 @@ static void bag_screen_update(void)
         else bag_redraw();
         return;
     }
-    int redraw = 0;
+    int redraw = 0, tab_chg = 0, sorted = 0;
     if (key_rep(KEY_LEFT) || key_hit(KEY_L)) {
         bscr.pocket = (bscr.pocket + POCKET_COUNT - 1) % POCKET_COUNT;
-        redraw = 1;
+        tab_chg = redraw = 1;
     }
     if (key_rep(KEY_RIGHT) || key_hit(KEY_R)) {
         bscr.pocket = (bscr.pocket + 1) % POCKET_COUNT;
-        redraw = 1;
+        tab_chg = redraw = 1;
     }
     if (key_rep(KEY_UP)) {
         BAG_CUR = BAG_CUR > 0 ? BAG_CUR - 1 : bscr.count - 1;
@@ -1374,14 +1411,14 @@ static void bag_screen_update(void)
         bag_build_list();
         for (int i = 0; i < bscr.count; i++)
             if (bscr.list[i] == item) BAG_CUR = i;   /* keep the same item selected */
-        redraw = 1;
+        sorted = redraw = 1;
     }
     if (redraw) {
-        sfx_play(SFX_CURSOR);
+        sfx_play(sorted ? SFX_SORT : tab_chg ? SFX_TAB : SFX_CURSOR);
         bag_redraw();
     }
     if (key_hit(KEY_B)) {
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_MENU_CLOSE);
         bag_close();
         return;
     }
@@ -1458,10 +1495,10 @@ static void shop_redraw(void)
         text_draw_right(80, 64, buf);
     }
     /* the BUY / SELL tabs */
-    text_draw_col(12, 82, "BUY", shop.sell ? INK_BLUE : INK_DARK, shop.sell ? INK_BLUE_SH : INK_SHADOW);
-    text_draw_col(48, 82, "SELL", shop.sell ? INK_DARK : INK_BLUE, shop.sell ? INK_SHADOW : INK_BLUE_SH);
-    text_draw(shop.sell ? 40 : 4, 82, "{");
-    text_draw_col(12, 96, "L/R switch", INK_BLUE, INK_BLUE_SH);
+    text_draw_col(15, 78, "BUY", shop.sell ? INK_BLUE : INK_DARK, shop.sell ? INK_BLUE_SH : INK_SHADOW);
+    text_draw_col(51, 78, "SELL", shop.sell ? INK_DARK : INK_BLUE, shop.sell ? INK_SHADOW : INK_BLUE_SH);
+    text_draw(shop.sell ? 43 : 7, 78, "{");
+    text_draw_col(12, 93, "L/R switch", INK_BLUE, INK_BLUE_SH);
     canvas_window(11, 0, 19, 14, WIN_STD);
     for (int r = 0; r < BAG_ROWS && shop.scroll + r <= SHOP_COUNT; r++) {
         int idx = shop.scroll + r, y = 8 + r * LINE_H;
@@ -1471,10 +1508,12 @@ static void shop_redraw(void)
             continue;
         }
         int item = shop.sell ? shop.sell_list[idx] : shop_stock[idx];
-        text_draw(104, y, ITEMS[item].name);
+        text_draw_fit(104, y, ITEMS[item].name, 88);
         money_text(buf, shop_unit_price(item));
         text_draw_right(228, y, buf);
     }
+    if (shop.scroll > 0) text_draw_col(214, 4, "^", INK_BLUE, INK_BLUE_SH);
+    if (shop.scroll + BAG_ROWS <= SHOP_COUNT) text_draw_col(214, 95, "}", INK_BLUE, INK_BLUE_SH);
     canvas_window(0, 14, CANVAS_COLS, 6, WIN_STD);
     if (sel >= 0) {
         char wrapped[160];
@@ -1586,8 +1625,12 @@ static void shop_update(void)
         if (key_rep(KEY_DOWN)) shop.qty = shop.qty <= 1 ? max : shop.qty - 1;
         if (key_rep(KEY_RIGHT)) shop.qty = clampi(shop.qty + 10, 1, max);
         if (key_rep(KEY_LEFT)) shop.qty = clampi(shop.qty - 10, 1, max);
-        if (old != shop.qty) shop_redraw();
+        if (old != shop.qty) {
+            sfx_play(SFX_CURSOR);
+            shop_redraw();
+        }
         if (key_hit(KEY_B)) {
+            sfx_play(SFX_CANCEL);
             shop.state = 0;
             shop_redraw();
         } else if (key_hit(KEY_A)) {
@@ -1601,7 +1644,7 @@ static void shop_update(void)
         shop.sell ^= 1;
         shop.cursor = shop.scroll = 0;
         if (shop.sell) shop_sell_build();
-        sfx_play(SFX_CURSOR);
+        sfx_play(SFX_TAB);
         shop_redraw();
         return;
     }
@@ -1610,12 +1653,17 @@ static void shop_update(void)
     if (key_rep(KEY_DOWN) && shop.cursor < SHOP_COUNT) shop.cursor++;
     if (shop.cursor < shop.scroll) shop.scroll = shop.cursor;
     if (shop.cursor >= shop.scroll + BAG_ROWS) shop.scroll = shop.cursor - BAG_ROWS + 1;
-    if (old != shop.cursor) shop_redraw();
+    if (old != shop.cursor) {
+        sfx_play(SFX_CURSOR);
+        shop_redraw();
+    }
     if (key_hit(KEY_B) || (key_hit(KEY_A) && item < 0)) {
+        sfx_play(SFX_MENU_CLOSE);
         shop_close();
         return;
     }
     if (key_hit(KEY_A)) {
+        sfx_play(SFX_CONFIRM);
         shop.qty = 1;
         shop.state = 1;
         shop_redraw();
@@ -2023,7 +2071,7 @@ static void pc_update(void)
                 if (pc.sort_all) storage_sort_all(id);
                 else storage_sort_box(pc_box(), id);
                 pc.find_type = -1;
-                sfx_play(SFX_CONFIRM);
+                sfx_play(SFX_SORT);
             }
             pc_redraw();
             return;
@@ -2074,32 +2122,34 @@ static void pc_update(void)
         if (key_rep(KEY_DOWN)) pc.cursor = (pc.cursor + 1) % rows;
     }
     if (old_page != pc.page || old != pc.cursor) {
-        sfx_play(SFX_CURSOR);
+        sfx_play(old_page != pc.page ? SFX_TAB : SFX_CURSOR);
         pc_redraw();
         return;
     }
     if (key_hit(KEY_B)) {
-        sfx_play(SFX_CANCEL);
         if (pc.moving) {
+            sfx_play(SFX_CANCEL);
             pc.moving = 0;
             pc_redraw();
         } else if (pc.find_type >= 0) {
+            sfx_play(SFX_CANCEL);
             pc.find_type = -1;
             pc_redraw();
         } else {
+            sfx_play(SFX_MENU_CLOSE);
             pc_close();
         }
         return;
     }
     if (key_hit(KEY_START) && !pc.moving) {
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_MENU_OPEN);
         pc_open_menu(1);
         return;
     }
     if (key_hit(KEY_SELECT) && !pc.moving) {
         if (pc.find_type >= 0) pc_find_next();
         else {
-            sfx_play(SFX_CONFIRM);
+            sfx_play(SFX_MENU_OPEN);
             pc_open_menu(1);
         }
         return;
@@ -2113,7 +2163,7 @@ static void pc_update(void)
             return;
         }
         pc.moving = 0;
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_EQUIP);
         pc.find_type = -1;
         pc_redraw();
         return;

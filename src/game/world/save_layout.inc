@@ -6,7 +6,7 @@ static const u32 SAVE_REGION_KEYS[SAVE_REGION_COUNT] = {0x1095c280u, 0x471a1a63u
 static const u32 SAVE_V5_KEYS[SAVE_V5_REGION_COUNT] = {0x1095c280u, 0x471a1a63u, 0x53723cu, 0xeae949aeu, 0xdaef9304u, 0xa6870c66u, 0xbcf819eeu, 0xfd902939u, 0x3c8166c1u, 0xfac5cdbdu, 0xe66176f9u, 0xb0892d7fu, 0x5c43327bu, 0x5864ed98u};
 static const u16 SAVE_CURRENT_COUNTS[SAVE_REGION_COUNT][6] = {
     {0, 0, 0, 0, 1, 75},
-    {13, 17, 19, 10, 0, 0},
+    {14, 17, 19, 10, 0, 0},
     {28, 10, 25, 26, 6, 17},
     {20, 6, 23, 22, 3, 14},
     {22, 3, 26, 28, 3, 17},
@@ -22,7 +22,7 @@ static const u16 SAVE_CURRENT_COUNTS[SAVE_REGION_COUNT][6] = {
     {8, 1, 15, 19, 1, 3},
     {0, 0, 0, 0, 0, 0},
     {0, 10, 0, 0, 13, 3},
-    {61, 0, 0, 0, 0, 0}
+    {20, 0, 0, 0, 0, 0}
 };
 static const u16 SAVE_V5_COUNTS[SAVE_V5_REGION_COUNT][6] = {
     {0, 0, 0, 0, 1, 75},

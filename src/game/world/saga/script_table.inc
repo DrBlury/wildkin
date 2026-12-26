@@ -6,8 +6,6 @@
     [SCR_SAGA_MILLER] = scr_saga_miller,
     [SCR_SAGA_TELEGRAPH] = scr_saga_telegraph,
     [SCR_SAGA_PILGRIM] = scr_saga_pilgrim,
-    [SCR_SAGA_AUDRA] = scr_saga_audra,
-    [SCR_SAGA_MAUD] = scr_saga_maud,
     [SCR_SAGA_WIDOW] = scr_saga_widow,
     [SCR_SAGA_RING] = scr_saga_ring,
     [SCR_SAGA_MINE] = scr_saga_mine,

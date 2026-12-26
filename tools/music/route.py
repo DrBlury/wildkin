@@ -32,7 +32,7 @@ COUNTER = "r1 | r1 | L " + " ".join(
 PAD_I = pad(INTRO, voices=2, center=64)
 PAD_L = pad(LOOP, voices=2, center=64)
 
-song("ROUTE", "Whisper Road", tempo=7, chords=LOOP, channels=[
+song("ROUTE", "Whisper Road", tempo=7, chords=LOOP, level=0.90, channels=[
     ch("lead", "square", MELODY, vol=92, gate=6, check=True),
     ch("bass", "bass", bass(INTRO, "oct8", low=36) + " L " + bass(LOOP, "oct8", low=36), vol=88, gate=5),
     ch("guitar", "guitar", arp(INTRO, "0121", step=24, center=60) + " L " + arp(LOOP, "0121", step=24, center=60),

@@ -6,11 +6,7 @@ and animations) with GBA-exact palettes, a JSON manifest per set, sample
 maps for every area and an old→new name map for every decor kind and
 building the current maps use.
 
-**Status:** the art, manifests, validation and handoff tooling are done.
-The game does **not** use them yet: the engine and the maps still run on
-the old `tools/gen_field_gfx.py` art. Switching over is a separate task
-(section 8 is its plan). Nothing under `src/` or the old generators was
-changed.
+**Status:** **all 16/16 `tiles2` area sets** (`town`, `wild`, `interior`, `coast`, `farm`, `city`, `snow`, `cave`, `grim`, `dusk`, `volcanic`, `desert`, `jungle`, `dream`, `crypt`, `tide`) are integrated and active via `tools/tiles2/engine/assemble.py` and `tools/tiles2/engine/art_<set>.py`. `tools/gen_field_gfx.py` compiles them into `src/gfx_field.h`, and all 160 checked maps fit within the 768-tile area-local VRAM budget (`test_area_tiles` peak `718/768`; `TILES2_REBUILD=1 python3 tools/tiles2/test_tiles2.py` and `python3 -W error::ResourceWarning tools/tiles2/legacy.py` pass).
 
 - Sheets, manifests and sample maps: [`assets/tiles2/`](../assets/tiles2/README.md)
   (the README there has the per-set budget table and links every sheet)

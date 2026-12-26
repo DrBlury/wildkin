@@ -1,23 +1,18 @@
 /*
  * Two checked SRAM slots of up to 16 KB (primary at 0, backup at 16384),
- * each verified by reading it back. Version 5 stores the whole expanded
- * game (docs/EXPANSION.md 10.4):
+ * each verified by reading it back. Version 8 widens move IDs to u16 (for
+ * the 260-move roster, MOVE_NONE = 0xFFFF) while trimming MOD_FARM_MAX from
+ * 3072 to 2048 (FarmState is ~1104 bytes) so each slot still leaves >1000B
+ * of headroom inside the 16 KB slot budget.
  *
- *   - the team as full Monsters, the 240-slot LANTERN SHELF packed (BoxMon)
- *   - the bag as (item-name hash, count) pairs, so item ids can move
- *   - bit arrays for the Almanac, story flags, satchels, wardens and lore
- *   - one blob per system module (time, farm, craft, fusion, travel,
- *     quest), each with its recorded size: a blob whose size no longer
- *     matches its struct is reset instead of failing the whole load, and
- *     every module clamps what it loads (X_validate)
- *
- * Version 5 added kin nicknames (Monster.name, BoxMon.name: 56- and
- * 36-byte kin). Older saves are migrated: version 4 keeps everything (its
- * kin just have no nicknames); version 3 keeps everything it had; version 2
- * keeps the team, the shelf, the bag and the Almanac (each kin gets rolled
- * individuality and wakes up at home); version 1 keeps team, bag, Almanac.
+ * Older saves migrate seamlessly:
+ *   - v7: named kin with u8 moves (0..129 preserved, 0xFF -> MOVE_NONE)
+ *   - v6: v7 prefix without event module
+ *   - v5: v7 prefix without layout/event module
+ *   - v4: unnamed kin with u8 moves
+ *   - v3 / v2 / v1: earlier 4 KB formats
  */
-#define SAVE_VERSION 7u
+#define SAVE_VERSION 8u
 #define SAVE_MAGIC 0x4D515354u
 #define SAVE_SLOT_SIZE 16384u
 #define SAVE_BACKUP_OFFSET SAVE_SLOT_SIZE
@@ -28,7 +23,8 @@ __attribute__((used)) static const char gba_save_type[] = "SRAM_V113";
 typedef struct { u16 code, count; } BagEntry;
 
 #define MOD_TIME_MAX 32
-#define MOD_FARM_MAX 3072
+#define MOD_FARM_MAX 2048
+#define MOD_FARM_MAX_V7 3072
 #define MOD_CRAFT_MAX 256
 #define MOD_FUSION_MAX 256
 #define MOD_TRAVEL_MAX 256
@@ -52,6 +48,7 @@ typedef struct {
 typedef char SaveRegionsFit[SAVE_REGION_COUNT <= SAVE_LAYOUT_REGIONS ? 1 : -1];
 typedef char SaveMapsFit[MAP_COUNT < SAVE_LAYOUT_MAPS ? 1 : -1];
 
+/* Version 8 SaveData: u16 move IDs in Monster (60B) and BoxMon (40B). */
 typedef struct {
     u32 magic, version;
     u32 size;                        /* sizeof(SaveData) when written */
@@ -67,18 +64,16 @@ typedef struct {
     u8 lore_known[32], lore_unread[32];
     u16 hush_steps, step_counter;
     u8 options[16];
-    u16 mod_size[8];                 /* time farm craft fusion travel quest */
+    u16 mod_size[8];                 /* time farm craft fusion travel quest events */
     u8 time[MOD_TIME_MAX];
     u8 farm[MOD_FARM_MAX];
     u8 craft[MOD_CRAFT_MAX];
     u8 fusion[MOD_FUSION_MAX];
     u8 travel[MOD_TRAVEL_MAX];
     u8 quest[MOD_QUEST_MAX];
-    u32 checksum;                    /* v5 checksum at its original offset */
-    SaveLayout layout;
-    u32 checksum_v6;
     u8 events[MOD_EVENTS_MAX];
-    u32 checksum_v7;
+    SaveLayout layout;
+    u32 checksum;
 } SaveData;
 
 typedef char SaveFitsSlot[sizeof(SaveData) <= SAVE_SLOT_SIZE ? 1 : -1];
@@ -91,6 +86,186 @@ typedef char ModFusionFits[sizeof(FusionState) <= MOD_FUSION_MAX ? 1 : -1];
 typedef char ModTravelFits[sizeof(TravelState) <= MOD_TRAVEL_MAX ? 1 : -1];
 typedef char ModQuestFits[sizeof(QuestState) <= MOD_QUEST_MAX ? 1 : -1];
 typedef char ModEventsFit[sizeof(EventState) <= MOD_EVENTS_MAX ? 1 : -1];
+
+/* Convert u8 move IDs from v1..v7 saves to u16 move IDs (0xFF -> MOVE_NONE). */
+static u16 move_from_u8(u8 mv)
+{
+    return mv == 0xFF ? (u16)MOVE_NONE : (u16)mv;
+}
+
+MAYBE_UNUSED static u8 move_to_u8(u16 mv)
+{
+    return mv == MOVE_NONE ? 0xFFu : (u8)(mv < 255u ? mv : 0u);
+}
+
+/* ---- version 5 / 6 / 7 layout (read-only, for migration): u8 moves ---- */
+typedef struct {
+    u8 species, level, status, sleep_turns;
+    u8 moves[MAX_MOVES];
+    u8 pp[MAX_MOVES];
+    u16 hp, max_hp;
+    u16 stat[5];
+    u32 xp;
+    u8 pot[6];
+    u8 temper, trait;
+    u8 size;
+    u8 flags;
+    u8 bond;
+    u8 met_map, met_level;
+    char name[KIN_NAME_LEN + 1];
+} MonsterV7;
+typedef char MonsterV7Is56[sizeof(MonsterV7) == 56 ? 1 : -1];
+
+typedef struct {
+    u8 species, level, flags, bond;
+    u8 moves[MAX_MOVES];
+    u32 xp;
+    u32 pot;
+    u8 temper, trait, size, met_map;
+    u8 met_level;
+    u8 box;
+    u16 order;
+    char name[KIN_NAME_LEN];
+    u8 pad[2];
+} BoxMonV7;
+typedef char BoxMonV7Is36[sizeof(BoxMonV7) == 36 ? 1 : -1];
+
+typedef struct {
+    u32 magic, version;
+    u32 size;
+    u8 party_count, map, player_x, player_y;
+    u16 storage_count, bag_count;
+    u8 facing, level, pad0[2];
+    MonsterV7 party[PARTY_MAX];
+    BoxMonV7 storage[STORAGE_MAX];
+    BagEntry bag[BAG_SAVE_MAX];
+    u32 money;
+    u8 seen[32], caught[32];
+    u8 flags[FLAG_BYTES], satchels[ITEM_FLAG_BYTES], wardens[TRAINER_FLAG_BYTES];
+    u8 lore_known[32], lore_unread[32];
+    u16 hush_steps, step_counter;
+    u8 options[16];
+    u16 mod_size[8];
+    u8 time[MOD_TIME_MAX];
+    u8 farm[MOD_FARM_MAX_V7];
+    u8 craft[MOD_CRAFT_MAX];
+    u8 fusion[MOD_FUSION_MAX];
+    u8 travel[MOD_TRAVEL_MAX];
+    u8 quest[MOD_QUEST_MAX];
+    u32 checksum;                    /* v5 checksum at its original offset */
+    SaveLayout layout;
+    u32 checksum_v6;
+    u8 events[MOD_EVENTS_MAX];
+    u32 checksum_v7;
+} SaveDataV7;
+typedef char SaveDataV7Is15424[sizeof(SaveDataV7) == 15424 ? 1 : -1];
+
+#define SAVE_V5_SIZE 14164u
+typedef char SaveV5PrefixMatches[__builtin_offsetof(SaveDataV7, layout) == SAVE_V5_SIZE ? 1 : -1];
+
+static Monster monster_from_v7(const MonsterV7 *o)
+{
+    Monster m;
+    u8 *raw = (u8 *)&m;
+    for (unsigned i = 0; i < sizeof(m); i++) raw[i] = 0;
+    m.species = o->species;
+    m.level = o->level;
+    m.status = o->status;
+    m.sleep_turns = o->sleep_turns;
+    for (int i = 0; i < MAX_MOVES; i++) {
+        m.moves[i] = move_from_u8(o->moves[i]);
+        m.pp[i] = o->pp[i];
+    }
+    m.hp = o->hp;
+    m.max_hp = o->max_hp;
+    for (int i = 0; i < 5; i++) m.stat[i] = o->stat[i];
+    m.xp = o->xp;
+    for (int i = 0; i < 6; i++) m.pot[i] = o->pot[i];
+    m.temper = o->temper;
+    m.trait = o->trait;
+    m.size = o->size;
+    m.flags = o->flags;
+    m.bond = o->bond;
+    m.met_map = o->met_map;
+    m.met_level = o->met_level;
+    for (int i = 0; i <= KIN_NAME_LEN; i++) m.name[i] = o->name[i];
+    return m;
+}
+
+MAYBE_UNUSED static MonsterV7 monster_to_v7(const Monster *m)
+{
+    MonsterV7 o;
+    u8 *raw = (u8 *)&o;
+    for (unsigned i = 0; i < sizeof(o); i++) raw[i] = 0;
+    o.species = m->species;
+    o.level = m->level;
+    o.status = m->status;
+    o.sleep_turns = m->sleep_turns;
+    for (int i = 0; i < MAX_MOVES; i++) {
+        o.moves[i] = move_to_u8(m->moves[i]);
+        o.pp[i] = m->pp[i];
+    }
+    o.hp = m->hp;
+    o.max_hp = m->max_hp;
+    for (int i = 0; i < 5; i++) o.stat[i] = m->stat[i];
+    o.xp = m->xp;
+    for (int i = 0; i < 6; i++) o.pot[i] = m->pot[i];
+    o.temper = m->temper;
+    o.trait = m->trait;
+    o.size = m->size;
+    o.flags = m->flags;
+    o.bond = m->bond;
+    o.met_map = m->met_map;
+    o.met_level = m->met_level;
+    for (int i = 0; i <= KIN_NAME_LEN; i++) o.name[i] = m->name[i];
+    return o;
+}
+
+static BoxMon boxmon_from_v7(const BoxMonV7 *o)
+{
+    BoxMon b;
+    u8 *raw = (u8 *)&b;
+    for (unsigned i = 0; i < sizeof(b); i++) raw[i] = 0;
+    b.species = o->species;
+    b.level = o->level;
+    b.flags = o->flags;
+    b.bond = o->bond;
+    for (int i = 0; i < MAX_MOVES; i++) b.moves[i] = move_from_u8(o->moves[i]);
+    b.xp = o->xp;
+    b.pot = o->pot;
+    b.temper = o->temper;
+    b.trait = o->trait;
+    b.size = o->size;
+    b.met_map = o->met_map;
+    b.met_level = o->met_level;
+    b.box = o->box;
+    b.order = o->order;
+    for (int i = 0; i < KIN_NAME_LEN; i++) b.name[i] = o->name[i];
+    return b;
+}
+
+MAYBE_UNUSED static BoxMonV7 boxmon_to_v7(const BoxMon *b)
+{
+    BoxMonV7 o;
+    u8 *raw = (u8 *)&o;
+    for (unsigned i = 0; i < sizeof(o); i++) raw[i] = 0;
+    o.species = b->species;
+    o.level = b->level;
+    o.flags = b->flags;
+    o.bond = b->bond;
+    for (int i = 0; i < MAX_MOVES; i++) o.moves[i] = move_to_u8(b->moves[i]);
+    o.xp = b->xp;
+    o.pot = b->pot;
+    o.temper = b->temper;
+    o.trait = b->trait;
+    o.size = b->size;
+    o.met_map = b->met_map;
+    o.met_level = b->met_level;
+    o.box = b->box;
+    o.order = b->order;
+    for (int i = 0; i < KIN_NAME_LEN; i++) o.name[i] = b->name[i];
+    return o;
+}
 
 /* ---- version 4 layout (read-only, for migration): kin without names ---- */
 typedef struct {
@@ -161,7 +336,7 @@ static Monster monster_from_v4(const MonsterV4 *o)
     m.status = o->status;
     m.sleep_turns = o->sleep_turns;
     for (int i = 0; i < MAX_MOVES; i++) {
-        m.moves[i] = o->moves[i];
+        m.moves[i] = move_from_u8(o->moves[i]);
         m.pp[i] = o->pp[i];
     }
     m.hp = o->hp;
@@ -189,7 +364,7 @@ MAYBE_UNUSED static MonsterV4 monster_to_v4(const Monster *m)
     o.status = m->status;
     o.sleep_turns = m->sleep_turns;
     for (int i = 0; i < MAX_MOVES; i++) {
-        o.moves[i] = m->moves[i];
+        o.moves[i] = move_to_u8(m->moves[i]);
         o.pp[i] = m->pp[i];
     }
     o.hp = m->hp;
@@ -217,7 +392,7 @@ static BoxMon boxmon_from_v4(const BoxMonV4 *o)
     b.level = o->level;
     b.flags = o->flags;
     b.bond = o->bond;
-    for (int i = 0; i < MAX_MOVES; i++) b.moves[i] = o->moves[i];
+    for (int i = 0; i < MAX_MOVES; i++) b.moves[i] = move_from_u8(o->moves[i]);
     b.xp = o->xp;
     b.pot = o->pot;
     b.temper = o->temper;
@@ -304,7 +479,7 @@ static u32 fnv_bytes(const void *p, unsigned n)
 
 static u32 save_checksum(const SaveData *data)
 {
-    return fnv_bytes(data, sizeof(*data) - sizeof(data->checksum_v7));
+    return fnv_bytes(data, sizeof(*data) - sizeof(data->checksum));
 }
 
 /* Stable code for an item: a hash of its name (ids may move between builds). */
@@ -375,9 +550,6 @@ static int mod_load(void *dst, const u8 *src, u16 size, unsigned n)
     for (unsigned i = 0; i < size; i++) p[i] = src[i];
     return 1;
 }
-
-#define SAVE_V5_SIZE 14164u
-typedef char SaveV5PrefixMatches[__builtin_offsetof(SaveData, layout) == SAVE_V5_SIZE ? 1 : -1];
 
 static void save_layout_fill(SaveLayout *layout, int regions, const u32 *keys,
                              const u16 counts[][SAVE_KINDS], int maps, const u8 map_bits[][2])
@@ -587,14 +759,67 @@ static void save_capture(SaveData *data)
     mod_store(data->quest, &data->mod_size[5], &quest, sizeof(quest));
     mod_store(data->events, &data->mod_size[6], &events, sizeof(events));
     save_layout_current(&data->layout);
+    data->checksum = save_checksum(data);
+}
+
+/* Capture the current game state in v7 (u8-move) format for migration tests. */
+MAYBE_UNUSED static void save_capture_v7(SaveDataV7 *data)
+{
+    u8 *raw = (u8 *)data;
+    for (unsigned i = 0; i < sizeof(*data); i++) raw[i] = 0;
+    data->magic = SAVE_MAGIC;
+    data->version = 7u;
+    data->size = sizeof(*data);
+    data->party_count = (u8)party_count;
+    data->storage_count = (u16)storage_count;
+    for (int i = 0; i < PARTY_MAX; i++) data->party[i] = monster_to_v7(&party[i]);
+    for (int i = 0; i < STORAGE_MAX; i++) data->storage[i] = boxmon_to_v7(&storage[i]);
+    int n = 0;
+    for (int i = 0; i < ITEM_COUNT && n < BAG_SAVE_MAX; i++)
+        if (bag[i] > 0) {
+            data->bag[n].code = item_code(i);
+            data->bag[n].count = (u16)bag[i];
+            n++;
+        }
+    data->bag_count = (u16)n;
+    data->money = (u32)money;
+    for (int i = 0; i < SP_COUNT; i++) {
+        if (dex_seen[i]) data->seen[i >> 3] |= (u8)(1u << (i & 7));
+        if (dex_caught[i]) data->caught[i >> 3] |= (u8)(1u << (i & 7));
+    }
+    for (int i = 0; i < FLAG_BYTES; i++) data->flags[i] = story_bits[i];
+    for (int i = 0; i < ITEM_FLAG_BYTES; i++) data->satchels[i] = item_bits[i];
+    for (int i = 0; i < TRAINER_FLAG_BYTES; i++) data->wardens[i] = trainer_bits[i];
+    for (int i = 0; i < LORE_BYTES; i++) {
+        data->lore_known[i] = lore_known[i];
+        data->lore_unread[i] = lore_unread[i];
+    }
+    data->hush_steps = hush_steps;
+    data->step_counter = step_counter;
+    const u8 *o = (const u8 *)&opt;
+    for (int i = 0; i < 16; i++) data->options[i] = o[i];
+    data->map = (u8)cur_map;
+    data->player_x = (u8)player.x;
+    data->player_y = (u8)player.y;
+    data->facing = player.facing;
+    data->level = (u8)(player.level + 1);
+    mod_store(data->time, &data->mod_size[0], &gtime, sizeof(gtime));
+    mod_store(data->farm, &data->mod_size[1], &farm, sizeof(farm));
+    mod_store(data->craft, &data->mod_size[2], &craft, sizeof(craft));
+    mod_store(data->fusion, &data->mod_size[3], &fusion, sizeof(fusion));
+    mod_store(data->travel, &data->mod_size[4], &travel, sizeof(travel));
+    mod_store(data->quest, &data->mod_size[5], &quest, sizeof(quest));
+    mod_store(data->events, &data->mod_size[6], &events, sizeof(events));
+    save_layout_current(&data->layout);
+    data->checksum = fnv_bytes(data, SAVE_V5_SIZE - sizeof(data->checksum));
     data->checksum_v6 = fnv_bytes(data, (u8 *)&data->checksum_v6 - (u8 *)data);
-    data->checksum_v7 = save_checksum(data);
+    data->checksum_v7 = fnv_bytes(data, sizeof(*data) - sizeof(data->checksum_v7));
 }
 
 static int save_valid(const SaveData *data)
 {
     if (data->magic != SAVE_MAGIC || data->version != SAVE_VERSION || data->size != sizeof(*data) ||
-        data->checksum_v7 != save_checksum(data) ||
+        data->checksum != save_checksum(data) ||
         !save_layout_valid(&data->layout) ||
         data->party_count > PARTY_MAX || data->storage_count > STORAGE_MAX ||
         data->bag_count > BAG_SAVE_MAX || data->money > 9999999u ||
@@ -734,10 +959,65 @@ static void save_apply(const SaveData *data)
     player.level = (u8)level;
 }
 
+/* ---- v5 / v6 / v7 migration ---- */
+
+/* Convert a verified v5/v6/v7 SaveDataV7 buffer (layout already filled)
+ * into a current v8 SaveData, widening u8 move IDs to u16. */
+static int save_convert_v7(const SaveDataV7 *d, int has_events, SaveData *out)
+{
+    if (d->party_count > PARTY_MAX || d->storage_count > STORAGE_MAX ||
+        d->bag_count > BAG_SAVE_MAX)
+        return 0;
+    u8 *raw = (u8 *)out;
+    for (unsigned i = 0; i < sizeof(*out); i++) raw[i] = 0;
+    out->magic = SAVE_MAGIC;
+    out->version = SAVE_VERSION;
+    out->size = sizeof(*out);
+    out->party_count = d->party_count;
+    out->map = d->map;
+    out->player_x = d->player_x;
+    out->player_y = d->player_y;
+    out->storage_count = d->storage_count;
+    out->bag_count = d->bag_count;
+    out->facing = d->facing;
+    out->level = d->level;
+    for (int i = 0; i < PARTY_MAX; i++) out->party[i] = monster_from_v7(&d->party[i]);
+    for (int i = 0; i < STORAGE_MAX; i++) out->storage[i] = boxmon_from_v7(&d->storage[i]);
+    for (int i = 0; i < BAG_SAVE_MAX; i++) out->bag[i] = d->bag[i];
+    out->money = d->money;
+    for (int i = 0; i < 32; i++) {
+        out->seen[i] = d->seen[i];
+        out->caught[i] = d->caught[i];
+        out->lore_known[i] = d->lore_known[i];
+        out->lore_unread[i] = d->lore_unread[i];
+    }
+    for (int i = 0; i < FLAG_BYTES; i++) out->flags[i] = d->flags[i];
+    for (int i = 0; i < ITEM_FLAG_BYTES; i++) out->satchels[i] = d->satchels[i];
+    for (int i = 0; i < TRAINER_FLAG_BYTES; i++) out->wardens[i] = d->wardens[i];
+    out->hush_steps = d->hush_steps;
+    out->step_counter = d->step_counter;
+    for (int i = 0; i < 16; i++) out->options[i] = d->options[i];
+    for (int i = 0; i < 8; i++) out->mod_size[i] = d->mod_size[i];
+    if (out->mod_size[1] > MOD_FARM_MAX) out->mod_size[1] = 0;
+    for (int i = 0; i < MOD_TIME_MAX; i++) out->time[i] = d->time[i];
+    for (int i = 0; i < MOD_FARM_MAX; i++) out->farm[i] = d->farm[i];
+    for (int i = 0; i < MOD_CRAFT_MAX; i++) out->craft[i] = d->craft[i];
+    for (int i = 0; i < MOD_FUSION_MAX; i++) out->fusion[i] = d->fusion[i];
+    for (int i = 0; i < MOD_TRAVEL_MAX; i++) out->travel[i] = d->travel[i];
+    for (int i = 0; i < MOD_QUEST_MAX; i++) out->quest[i] = d->quest[i];
+    if (has_events) {
+        for (int i = 0; i < MOD_EVENTS_MAX; i++) out->events[i] = d->events[i];
+    } else {
+        out->mod_size[6] = 0;
+    }
+    out->layout = d->layout;
+    if (!save_rebase(out)) return 0;
+    out->checksum = save_checksum(out);
+    return save_valid(out);
+}
+
 /* ---- v4 migration ---- */
 
-/* A version-4 save rebuilt as a version-5 one (kin without nicknames),
- * checked like any current save. 1 = `out` holds a valid save. */
 static int save_from_v4(const SaveDataV4 *d, SaveData *out)
 {
     if (d->magic != SAVE_MAGIC || d->version != 4u || d->size != sizeof(*d) ||
@@ -773,6 +1053,7 @@ static int save_from_v4(const SaveDataV4 *d, SaveData *out)
     out->step_counter = d->step_counter;
     for (int i = 0; i < 16; i++) out->options[i] = d->options[i];
     for (int i = 0; i < 8; i++) out->mod_size[i] = d->mod_size[i];
+    if (out->mod_size[1] > MOD_FARM_MAX) out->mod_size[1] = 0;
     for (int i = 0; i < 32 && i < MOD_TIME_MAX; i++) out->time[i] = d->time[i];
     for (int i = 0; i < 3072 && i < MOD_FARM_MAX; i++) out->farm[i] = d->farm[i];
     for (int i = 0; i < 256 && i < MOD_CRAFT_MAX; i++) out->craft[i] = d->craft[i];
@@ -781,8 +1062,7 @@ static int save_from_v4(const SaveDataV4 *d, SaveData *out)
     for (int i = 0; i < 128 && i < MOD_QUEST_MAX; i++) out->quest[i] = d->quest[i];
     save_layout_v5(&out->layout);
     if (!save_rebase(out)) return 0;
-    out->checksum_v6 = fnv_bytes(out, (u8 *)&out->checksum_v6 - (u8 *)out);
-    out->checksum_v7 = save_checksum(out);
+    out->checksum = save_checksum(out);
     return save_valid(out);
 }
 
@@ -865,9 +1145,9 @@ static Monster migrate_v2_monster(const MonsterV2 *o)
     Monster m = monster_make(o->species, o->level);
     int known = 0;
     for (int i = 0; i < MAX_MOVES; i++) {
-        int mv = o->moves[i];
+        u16 mv = move_from_u8(o->moves[i]);
         if (mv < MOVE_COUNT) {
-            m.moves[known] = (u8)mv;
+            m.moves[known] = mv;
             m.pp[known] = (u8)clampi(o->pp[i], 0, MOVES[mv].pp);
             known++;
         }
@@ -981,13 +1261,14 @@ static int save_write_to(volatile u8 *sram)
     return save_write_slot(&data, sram);
 }
 
-/* SAVE_VERSION (5) = loaded, 4/3/2/1 = migrated from that version,
+/* SAVE_VERSION (8) = loaded, 7/6/5/4/3/2/1 = migrated from that version,
  * 0 = nothing usable. */
 static int save_load_from(volatile u8 *sram)
 {
     EWRAM_BSS static SaveData data;
     /* one buffer for whichever old layout is being tried */
-    EWRAM_BSS static union { SaveDataV4 v4; SaveDataV3 v3; SaveDataV2 v2; SaveDataV1 v1; } prev;
+    EWRAM_BSS static union { SaveDataV7 v7; SaveDataV4 v4; SaveDataV3 v3; SaveDataV2 v2; SaveDataV1 v1; } prev;
+    SaveDataV7 *v7 = &prev.v7;
     SaveDataV3 *v3 = &prev.v3;
     SaveDataV2 *v2 = &prev.v2;
     SaveDataV1 *v1 = &prev.v1;
@@ -999,43 +1280,49 @@ static int save_load_from(volatile u8 *sram)
             return SAVE_VERSION;
         }
     }
-    /* v6 ends after checksum_v6. Verify it before appending the event module. */
+    /* v7: full 15424-byte layout with u8 move IDs */
     for (int slot = 0; slot < 2; slot++) {
         volatile u8 *base = sram + (slot ? SAVE_BACKUP_OFFSET : 0);
-        u8 *raw = (u8 *)&data;
-        for (unsigned i = 0; i < sizeof(data); i++) raw[i] = 0;
-        unsigned old_size = (u8 *)&data.events - (u8 *)&data;
-        sram_read(&data, base, old_size);
-        if (data.magic != SAVE_MAGIC || data.version != 6u || data.size != old_size ||
-            data.checksum_v6 != fnv_bytes(&data, (u8 *)&data.checksum_v6 - (u8 *)&data) ||
-            !save_layout_valid(&data.layout)) continue;
-        data.version = SAVE_VERSION;
-        data.size = sizeof(data);
-        if (!save_rebase(&data)) continue;
-        data.checksum_v7 = save_checksum(&data);
-        if (!save_valid(&data)) continue;
-        save_apply(&data);
-        return 6;
+        sram_read(v7, base, sizeof(*v7));
+        if (v7->magic != SAVE_MAGIC || v7->version != 7u || v7->size != sizeof(*v7) ||
+            v7->checksum_v7 != fnv_bytes(v7, sizeof(*v7) - sizeof(v7->checksum_v7)) ||
+            !save_layout_valid(&v7->layout)) continue;
+        if (save_convert_v7(v7, 1, &data)) {
+            save_apply(&data);
+            return 7;
+        }
+    }
+    /* v6 ends after checksum_v6 (before events). */
+    for (int slot = 0; slot < 2; slot++) {
+        volatile u8 *base = sram + (slot ? SAVE_BACKUP_OFFSET : 0);
+        u8 *raw = (u8 *)v7;
+        for (unsigned i = 0; i < sizeof(*v7); i++) raw[i] = 0;
+        unsigned old_size = (u8 *)&v7->events - (u8 *)v7;
+        sram_read(v7, base, old_size);
+        if (v7->magic != SAVE_MAGIC || v7->version != 6u || v7->size != old_size ||
+            v7->checksum_v6 != fnv_bytes(v7, (u8 *)&v7->checksum_v6 - (u8 *)v7) ||
+            !save_layout_valid(&v7->layout)) continue;
+        if (save_convert_v7(v7, 0, &data)) {
+            save_apply(&data);
+            return 6;
+        }
     }
     /* v5 has the same prefix through checksum, before the appended v6 layout. */
     for (int slot = 0; slot < 2; slot++) {
         volatile u8 *base = sram + (slot ? SAVE_BACKUP_OFFSET : 0);
-        sram_read(&data, base, SAVE_V5_SIZE);
-        if (data.magic != SAVE_MAGIC || data.version != 5u ||
-            data.size != SAVE_V5_SIZE ||
-            data.checksum != fnv_bytes(&data, SAVE_V5_SIZE - sizeof(data.checksum)) ||
-            data.party_count > PARTY_MAX || data.storage_count > STORAGE_MAX ||
-            data.bag_count > BAG_SAVE_MAX || data.map >= SAVE_V5_MAP_COUNT) continue;
-        save_layout_v5(&data.layout);
-        data.version = SAVE_VERSION;
-        data.size = sizeof(data);
-        if (!save_rebase(&data)) continue;
-        data.checksum_v6 = fnv_bytes(&data, (u8 *)&data.checksum_v6 - (u8 *)&data);
-        data.mod_size[6] = 0;
-        data.checksum_v7 = save_checksum(&data);
-        if (!save_valid(&data)) continue;
-        save_apply(&data);
-        return 5;
+        u8 *raw = (u8 *)v7;
+        for (unsigned i = 0; i < sizeof(*v7); i++) raw[i] = 0;
+        sram_read(v7, base, SAVE_V5_SIZE);
+        if (v7->magic != SAVE_MAGIC || v7->version != 5u ||
+            v7->size != SAVE_V5_SIZE ||
+            v7->checksum != fnv_bytes(v7, SAVE_V5_SIZE - sizeof(v7->checksum)) ||
+            v7->party_count > PARTY_MAX || v7->storage_count > STORAGE_MAX ||
+            v7->bag_count > BAG_SAVE_MAX || v7->map >= SAVE_V5_MAP_COUNT) continue;
+        save_layout_v5(&v7->layout);
+        if (save_convert_v7(v7, 0, &data)) {
+            save_apply(&data);
+            return 5;
+        }
     }
     /* version 4: the same slots, kin without nicknames */
     for (int slot = 0; slot < 2; slot++) {

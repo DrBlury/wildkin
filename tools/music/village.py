@@ -47,7 +47,7 @@ HARMONY = """
 PAD_I = pad(INTRO, voices=2, center=62)
 PAD_L = pad(LOOP, voices=2, center=62)
 
-song("VILLAGE", "Maple Village", tempo=8, chords=LOOP, channels=[
+song("VILLAGE", "Maple Village", tempo=8, chords=LOOP, level=0.82, channels=[
     ch("lead", "whistle", MELODY, vol=104, gate=7, check=True),
     ch("harmony", "clarinet", HARMONY, vol=62, gate=7),
     ch("bass", "finger_bass", "o2 " + bass(INTRO, "rf4", low=38) + " L " + bass(LOOP, "rf4", low=38), vol=110, gate=6),

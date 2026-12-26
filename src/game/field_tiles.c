@@ -14,6 +14,19 @@ EWRAM_BSS static u16 field_tile_slot[FIELD_TILE_IDS];
 static int field_decor_tiles;
 static int field_tiles_failed;
 
+#define STAGED_TILE_MAX 320
+typedef struct { u16 slot; const u32 *src; } StagedTile;
+EWRAM_BSS static StagedTile staged_tiles[STAGED_TILE_MAX];
+static int staged_tile_count;
+static u8 field_staging_active;
+
+static void field_tiles_flush(void)
+{
+    for (int i = 0; i < staged_tile_count; i++)
+        copy32(VRAM_SCENE_TILES + staged_tiles[i].slot * 8, staged_tiles[i].src, 8);
+    staged_tile_count = 0;
+}
+
 static void field_tiles_reset(void)
 {
     for (int i = 0; i < FIELD_TILE_IDS; i++) field_tile_slot[i] = FIELD_TILE_MISSING;
@@ -21,6 +34,8 @@ static void field_tiles_reset(void)
     field_decor_tiles = 0;
     field_tiles_failed = tset()->tile_count > FIELD_TILE_IDS;
     decor_tiles_used = decor_tiles_wanted = 1;
+    staged_tile_count = 0;
+    field_staging_active = 0;
     /* Tile zero is always transparent, including after menus and battles. */
     field_tile_slot[0] = 0;
     fill32(VRAM_SCENE_TILES, 0, SCENE_TILE_MAX * 8);
@@ -72,7 +87,13 @@ static u16 field_tile_entry(u16 entry)
                 break;
             }
         }
-        copy32(VRAM_SCENE_TILES + slot * 8, src, 8);
+        if (field_staging_active && staged_tile_count < STAGED_TILE_MAX) {
+            staged_tiles[staged_tile_count].slot = (u16)slot;
+            staged_tiles[staged_tile_count].src = src;
+            staged_tile_count++;
+        } else {
+            copy32(VRAM_SCENE_TILES + slot * 8, src, 8);
+        }
     }
     return (u16)((entry & 0xFC00) | slot);
 }

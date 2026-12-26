@@ -79,9 +79,59 @@
 #include "game/admin.c"
 #include "save_game.h"
 
+typedef char FieldObjBudgetCheck[
+    (OT_TO(TO_COUNT - 1) + 4 <= OT_FIELD_FX &&
+     OT_GRIM_ASH == 640 &&
+     689 <= OT_TX(0) &&
+     OT_WEATHER + WFX_COUNT <= 640) ? 1 : -1
+];
+
+#ifdef BENCH_PROFILE
+typedef struct {
+    u32 magic;
+    u32 frame_seq;
+    u32 present_cycles;
+    u32 update_cycles;
+    u32 draw_cycles;
+    u32 frame_cycles;
+    u16 vblank_end_vcount;
+    u16 vblank_overruns;
+} BenchProf;
+
+EWRAM_BSS volatile BenchProf bench_prof;
+
+#define BENCH_TM2CNT_L REG16(0x108)
+#define BENCH_TM2CNT_H REG16(0x10A)
+#define BENCH_TM3CNT_L REG16(0x10C)
+#define BENCH_TM3CNT_H REG16(0x10E)
+
+static inline void bench_timer_reset(void)
+{
+    BENCH_TM2CNT_H = 0;
+    BENCH_TM3CNT_H = 0;
+    BENCH_TM2CNT_L = 0;
+    BENCH_TM3CNT_L = 0;
+    BENCH_TM3CNT_H = 0x0084;
+    BENCH_TM2CNT_H = 0x0080;
+}
+
+static inline u32 bench_timer_cycles(void)
+{
+    u16 hi1 = BENCH_TM3CNT_L;
+    u16 lo = BENCH_TM2CNT_L;
+    u16 hi2 = BENCH_TM3CNT_L;
+    if (hi1 != hi2 && lo < 0x8000u) hi1 = hi2;
+    return ((u32)hi1 << 16) | lo;
+}
+#endif
+
 /* VRAM uploads prepared during the previous frame; runs in vblank. */
 static void present(void)
 {
+#ifdef BENCH_PROFILE
+    bench_timer_reset();
+    u32 t0 = bench_timer_cycles();
+#endif
     canvas_present();
     oam_commit();
     if (game_mode == MODE_FIELD || game_mode == MODE_START_MENU) {
@@ -91,6 +141,13 @@ static void present(void)
     if ((game_mode == MODE_DEX && dex.state == 1) || (game_mode == MODE_LORE && lb.state == 2))
         panel_present();
     if (game_mode == MODE_EXT && ext.present) ext.present();
+#ifdef BENCH_PROFILE
+    u32 t1 = bench_timer_cycles();
+    u16 vc = REG_VCOUNT;
+    bench_prof.present_cycles = t1 - t0;
+    bench_prof.vblank_end_vcount = vc;
+    if (vc < SCREEN_HEIGHT || vc > 227) bench_prof.vblank_overruns++;
+#endif
 }
 
 static void game_update(void)
@@ -117,7 +174,10 @@ static void game_draw(void)
 {
     switch (game_mode) {
     case MODE_FIELD:
-    case MODE_START_MENU: field_draw(); break;
+    case MODE_START_MENU:
+        field_draw();
+        field_stage_view();
+        break;
     case MODE_PARTY: party_screen_draw(); break;
     case MODE_SUMMARY: summary_draw(); break;
     case MODE_DEX: dex_draw(); break;
@@ -132,6 +192,11 @@ static void game_draw(void)
 
 static void game_init(void)
 {
+#ifdef BENCH_PROFILE
+    bench_prof.magic = 0x42454E43u;
+    bench_prof.frame_seq = 0;
+    bench_prof.vblank_overruns = 0;
+#endif
     events_new_day = events_new_day_impl;
     events_weather_here = events_weather_here_impl;
     events_wild_override = events_wild_override_impl;
@@ -164,18 +229,36 @@ static void read_keys(void)
 /* One frame of game logic and drawing (the host tests drive this too). */
 static void game_frame(void)
 {
+#ifdef BENCH_PROFILE
+    u32 tf0 = bench_timer_cycles();
+#endif
     frame_count++;
     if ((keys_now & (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT | KEY_L | KEY_R)) && keys_now == keys_prev)
         key_repeat_timer++;
     else
         key_repeat_timer = 0;
     oam_begin();
+#ifdef BENCH_PROFILE
+    u32 tu0 = bench_timer_cycles();
+#endif
     game_update();
+#ifdef BENCH_PROFILE
+    u32 td0 = bench_timer_cycles();
+    bench_prof.update_cycles = td0 - tu0;
+#endif
     game_draw();
+#ifdef BENCH_PROFILE
+    u32 td1 = bench_timer_cycles();
+    bench_prof.draw_cycles = td1 - td0;
+#endif
     oam_end();
     sfx_update();
 #ifndef GBA
     music_host_frame();      /* the GBA runs the music in its interrupt */
+#endif
+#ifdef BENCH_PROFILE
+    bench_prof.frame_cycles = bench_timer_cycles() - tf0;
+    bench_prof.frame_seq++;
 #endif
 }
 

@@ -79,7 +79,11 @@ static int rn_bez(int p0, int p1, int p2, int u)
 
 /* Where effects meet the ground by a side: the ally's feet are under the
  * message box, the foe's under the ally's panel, so both sit a little up. */
-static int rn_gy(int side) { return side == SIDE_ALLY ? 104 : 60; }
+static int rn_gy(int side)
+{
+    if (battle.pair) return side_gy(side) - 10;
+    return (side & 1) ? 60 : 104;
+}
 
 /* 0..256 smooth in and out over n frames */
 static int rn_smooth(int t, int n)
@@ -91,7 +95,17 @@ static int rn_smooth(int t, int n)
 }
 
 /* Size of things next to a side: the ally stands near the camera. */
-static int rn_persp(int side) { return side == SIDE_ALLY ? 300 : 210; }
+static int rn_persp(int side)
+{
+    if (battle.pair) return (side & 1) ? 185 : 255;
+    return (side & 1) ? 210 : 300;
+}
+
+/* Hitstop-safe multi-beat sound cue for RUNE animations. */
+static void rn_sfx_at(int t0, int sfx)
+{
+    if (!anim_frozen && anim.t == t0) a3_sfx_cue(sfx);
+}
 
 /* ---------------- palettes and tiles ---------------- */
 
@@ -190,8 +204,11 @@ static void rn_flush(void)
             int flags = it->flags;
             /* things behind (the faded banks) are also see-through */
             if (it->bank == RB_EL_MID || it->bank == RB_EL_FAR || it->bank == RB_ARC_DIM) flags |= ATTR0_BLEND;
-            if (it->sx == 256 && it->sy == 256 && !it->spin && !it->tilt) {
-                spr_push(x, y, it->tile, shape, it->bank, it->prio, flags);
+            int ax = it->sx < 0 ? -it->sx : it->sx, ay = it->sy < 0 ? -it->sy : it->sy;
+            if (!it->spin && !it->tilt && ax > 240 && ax < 272 && ay > 240 && ay < 272) {
+                if (it->sx < 0) flags ^= ATTR1_HFLIP;
+                if (it->sy < 0) flags ^= ATTR1_VFLIP;
+                a3_push_raw(x, y, it->tile, shape, it->bank, it->prio, flags, -1, 0);
                 continue;
             }
             /* pieces with the same transform share one matrix */
@@ -205,7 +222,8 @@ static void rn_flush(void)
                 aff = rn_mat(it->sx, it->sy, it->spin, it->tilt);
                 if (aff >= 0 && nm < 32) mk[nm++] = (RnMat){ it->sx, it->sy, it->spin, it->tilt, (s8)aff };
             }
-            spr_push_affine(x, y, it->tile, shape, it->bank, it->prio, flags, aff, 1);
+            int dbl = ax > 256 || ay > 256 || ((it->spin || it->tilt) && (ax > 208 || ay > 208));
+            a3_push_raw(x, y, it->tile, shape, it->bank, it->prio, flags, aff, dbl);
         }
     rn_count = 0;
 }
@@ -361,13 +379,14 @@ static void rn_bolt(const RnCtx *c)
         if (t >= 3)
             rn_xf(rn_glyph(gx, gy, RG_TIWAZ, RB_EL, 1, 0), s * (150 + absi(rc(t * 16)) * 106 / 256) / 256, s, 0,
                   c->path + 64);
-        if (t == 3) sfx_play(SFX_SPARKLE);
+        rn_sfx_at(3, SFX_CHIME_RUNE);
         if (t > 4 && (t & 1)) {
             int a = fx_rand(256);
             rn_part(RNP_SPARK, gx + rc(a) * 26 / 256, gy + rs(a) * 26 / 256, -rc(a) / 24, -rs(a) / 24, 10, 0, RB_EL);
         }
         return;
     }
+    rn_sfx_at(16, SFX_LAUNCH);
     if (t < 34) {
         for (int k = 5; k >= 0; k--) {
             int tt = t - k * 2;
@@ -385,7 +404,10 @@ static void rn_bolt(const RnCtx *c)
         }
         return;
     }
-    if (impact_when(34, c->st, c->dx, c->dy)) rn_burst(c->dx, c->dy - 4, 10, 30, 1, 2);
+    if (impact_when(34, c->st, c->dx, c->dy)) {
+        a3_sfx_cue(SFX_SHATTER);
+        rn_burst(c->dx, c->dy - 4, 12, 32, 1, 2);
+    }
     int bt = t - 34;
     anim.tint_amount = bt < 16 ? 10 - bt * 10 / 16 : 0;
     if (bt < 20 && (bt < 14 || (bt & 1))) {
@@ -419,8 +441,9 @@ static void rn_snare(const RnCtx *c)
             rn_ground(cx, gy, RT_SEAL, RB_EL, sc, 100, t * 2 + (t > 44 ? (t - 44) * (t - 44) / 3 : 0), t > 66);
             if (t < 62) rn_ground(cx, gy, RT_CIRCLE, RB_ARC_DIM, sc * 3 / 4, 100, -t * 3, 1);
         }
-        if (t == 8) sfx_play(SFX_DREAM);
+        rn_sfx_at(8, SFX_CHIME_RUNE);
     }
+    rn_sfx_at(44, SFX_CHAIN);
     /* runes rise out of the rim, circle, then snap in */
     if (t >= 14 && t < 60) {
         int clamp = t < 44 ? 0 : ease_in(t - 44, 8);
@@ -443,7 +466,7 @@ static void rn_snare(const RnCtx *c)
         }
     }
     if (impact_when(52, 0, cx, c->dy)) {
-        sfx_play(SFX_STAT_DOWN);
+        a3_sfx_cue(SFX_DEBUFF_HEX);
         rn_rise(cx, gy, 26, 8, RB_EL);
     }
     if (t >= 52) {
@@ -466,7 +489,8 @@ static void rn_ward(const RnCtx *c)
     anim.tint_color = RGB15(31, 28, 16);
     if (t < 20) rn_ground(cx, gy, RT_RING, RB_EL, 500 * ease_out(t, 16) / 256, 90, t * 3, 1);
     else if (t < 66) rn_ground(cx, gy, RT_SEAL, RB_EL, 480 + rs(t * 8) * 16 / 256, 90, t * 3, 1);
-    if (t == 4) sfx_play(SFX_SPARKLE);
+    rn_sfx_at(4, SFX_CHIME_RUNE);
+    rn_sfx_at(24, SFX_SHIELD);
     if (t < 60) {
         int shown = clampi((t - 4) / 3, 0, 5);
         int r = t < 42 ? 40 : 40 - (t - 42) * 12 / 18;
@@ -481,7 +505,7 @@ static void rn_ward(const RnCtx *c)
         rn_xf(rn_hero(cx, y, RH_ALGIZ, RB_EL, 1, 40), s * rc(rs(t * 3) / 5) / 256, s, 0, 0);
         if ((t & 3) == 0) rn_rise(cx, gy, 22, 1, RB_EL);
     }
-    if (self_pulse_when(46)) sfx_play(SFX_STAT_UP);
+    if (self_pulse_when(46)) a3_sfx_cue(SFX_BUFF_SURGE);
     if (t >= 44 && t < 70 && (t < 62 || (t & 1))) {
         int s = 380 + ease_out(t - 44, 10) * 110 / 256;
         RnItem *it = rn_add(RN_G32, cx, cy - 2, RN_OT + RT_RING, RB_EL, 1, 60);
@@ -504,9 +528,10 @@ static void rn_kenaz(const RnCtx *c)
         int s = hs * ease_out(t, 14) / 256;
         rn_xf(rn_hero(hx, hy, RH_KENAZ, RB_EL, 1, 20), s * rc(t * 14) / 256, s, 0, 0);
         if (t & 1) rn_part(RNP_SPARK, hx + fx_rand(40) - 20, hy + 16, 0, -10 - fx_rand(10), 12, 0, RB_EL);
-        if (t == 2) sfx_play(SFX_FIRE);
+        rn_sfx_at(2, SFX_CHIME_RUNE);
         return;
     }
+    rn_sfx_at(18, SFX_LAUNCH);
     if (t < 34) {
         int u = rn_smooth(t - 18, 16);
         int x = rn_lerp(hx, tx, u), y = rn_lerp(hy, ty, u) - rs(u / 2) * 12 / 256;
@@ -522,9 +547,10 @@ static void rn_kenaz(const RnCtx *c)
         return;
     }
     if (impact_when(40, c->st, tx, c->dy)) {
-        sfx_play(SFX_FIRE);
-        shake(64, 1);
-        rn_burst(tx, c->fgy - 8, 8, 34, 0, 3);
+        a3_sfx_cue(SFX_ERUPT);
+        shake(72, 1);
+        feel.zoom = 14;
+        rn_burst(tx, c->fgy - 8, 10, 36, 0, 3);
     }
     int ft = t - 40;
     anim.bg_amount = ft < 30 ? 5 : 2;
@@ -576,8 +602,9 @@ static void rn_orbit(const RnCtx *c)
         if (sc > 16) rn_ground(cx, gy, RT_CIRCLE, RB_ARC, sc, 100, spin / 2, 0);
         if (t > 10 && (t % 3) == 0) rn_rise(cx, gy, 28, 1, RB_ARC);
     }
-    if (t == 6) sfx_play(SFX_ASTRAL);
-    if (t == 44) sfx_play(SFX_CHARGE);
+    rn_sfx_at(6, SFX_CHIME_RUNE);
+    rn_sfx_at(32, SFX_VORTEX);
+    rn_sfx_at(54, SFX_CHARGE);
     if (t < 76) {
         int p = rn_smooth(t - 8, 64);
         int rx = 58 - 46 * p / 256;
@@ -595,14 +622,17 @@ static void rn_orbit(const RnCtx *c)
                 rn_add(RN_SPARK8, x, y, RN_OT + RT_SPARK + (k & 1 ? RS_MOTE : RS_STAR),
                        depth >= 0 ? RB_ARC : RB_ARC_DIM, rn_prio(depth), depth);
             }
+        if (t > 56) a3_cam_zoom = 256 + (t - 56) * 2 / 3;
         if (t > 64) anim.bright = (t - 64) * 14 / 12;
         anim.tint_side = c->foe;
         anim.tint_amount = t / 10;
         return;
     }
     if (impact_when(76, c->st + 1, cx, c->dy)) {
-        shake(96, 0);
-        rn_burst(cx, c->dy - 6, 12, 36, 1, 1);
+        a3_sfx_cue(SFX_EXPLODE);
+        shake(104, 0);
+        feel.zoom = 18;
+        rn_burst(cx, c->dy - 6, 14, 38, 1, 1);
     }
     int bt = t - 76;
     anim.bright = bt < 4 ? 14 - bt * 3 : 0;
@@ -626,14 +656,15 @@ static void rn_thurs(const RnCtx *c)
         anim.scale_y[side] = 256 - (t < 5 ? t * 6 : (10 - t) * 6);
         anim.mon_dy[side] = t < 5 ? t / 2 : 0;
     }
-    if (t == 5) {
+    if (t == 5 && !anim_frozen) {
         shake(40, 1);
-        sfx_play(SFX_ROCK);
+        a3_sfx_cue(SFX_QUAKE_RUMBLE);
     }
     int x0 = c->sx + c->dir * 22, y0 = c->ugy;
     if (t >= 5 && t < 22) rn_ground(x0, y0, RT_SEAL, RB_EL, 220 + (t - 5) * 18, 96, t * 6, t > 14);
     /* three thorn runes lying flat, racing to the foe round the panels */
-    int bx = ALLY_X + 52, by = rn_gy(SIDE_ENEMY) + 4;
+    int bx = battle.pair ? (x0 + c->dx) / 2 : ALLY_X + 52;
+    int by = battle.pair ? (y0 + c->fgy) / 2 - 12 : rn_gy(SIDE_ENEMY) + 4;
     for (int k = 0; k < 3; k++) {
         int rt = t - 8 - k * 5;
         if (rt < 0 || rt >= 22) continue;
@@ -651,8 +682,9 @@ static void rn_thurs(const RnCtx *c)
     }
     if (impact_when(36, c->st, gx, c->dy)) {
         shake(80, 1);
-        sfx_play(SFX_ROCK);
-        rn_burst(gx, gy - 6, 8, 28, 0, 3);
+        feel.zoom = 14;
+        a3_sfx_cue(SFX_ERUPT);
+        rn_burst(gx, gy - 6, 10, 30, 0, 3);
     }
     if (t >= 36) {
         int et = t - 36;
@@ -676,9 +708,9 @@ static void rn_thurs(const RnCtx *c)
         }
         anim.mon_dy[foe] = et < 6 ? -et * 3 : et < 16 ? -18 + (et - 6) * 18 / 10 : 0;
         if (et < 20) anim.scale_y[foe] = 256 + (et < 6 ? 20 : 0);
-        if (et == 28) {
+        if (et == 28 && !anim_frozen) {
             rn_burst(gx, gy - 10, 10, 26, 0, 4);
-            sfx_play(SFX_ROCK);
+            a3_sfx_cue(SFX_SHATTER);
         }
     }
 }
@@ -707,7 +739,7 @@ static void rn_raido(const RnCtx *c)
                   200, 0, 0);
         }
     }
-    if (t == 2) sfx_play(SFX_SPARKLE);
+    rn_sfx_at(2, SFX_CHIME_RUNE);
     /* the dash */
     int l = lunge(t, 12, 7, 5, 16, 46);
     anim.mon_dx[side] = c->dir * l;
@@ -716,8 +748,8 @@ static void rn_raido(const RnCtx *c)
     if (t >= 12 && t < 20) {
         anim.scale_x[side] = 296;
         anim.scale_y[side] = 222;
-        if (t == 13) {
-            sfx_play(SFX_WIND);
+        if (t == 13 && !anim_frozen) {
+            a3_sfx_cue(SFX_TELEPORT_ZIP);
             rn_burst(gx, gy, 8, 26, 0, 0);
         }
         /* rune streaks racing ahead */
@@ -748,7 +780,8 @@ static void rn_isa(const RnCtx *c)
         rn_part(RNP_SPARK, cx + rc(a) * 40 / 256, cy + rs(a) * 30 / 256, -rc(a) * 3 / 64, -rs(a) * 3 / 64, 12, 0,
                 RB_EL);
     }
-    if (t == 4) sfx_play(SFX_ICE);
+    rn_sfx_at(4, SFX_CHIME_RUNE);
+    rn_sfx_at(20, SFX_ICE);
     if (t >= 4 && t < 36) {
         int rt = t - 4;
         int s = rn_persp(foe) * 360 / 210 * ease_out(rt, 12) / 256;
@@ -785,8 +818,8 @@ static void rn_isa(const RnCtx *c)
                 rn_xf(it, 180, hh, 0, a + 64);
             }
         }
-        if (ft == 26) {
-            sfx_play(SFX_ICE);
+        if (ft == 26 && !anim_frozen) {
+            a3_sfx_cue(SFX_SHATTER);
             for (int k = 0; k < 12; k++) {
                 int a = k * 21 + fx_rand(10), sp = 24 + fx_rand(16);
                 rn_part(RNP_SPARK, c->dx + rc(a) * 16 / 256, c->dy - 6 + rs(a) * 16 / 256, rc(a) * sp / 256,
@@ -809,7 +842,8 @@ static void rn_sowilo(const RnCtx *c)
     int grow = t < 48 ? ease_out(t, 12) : 256 - ease_in(t - 48, 14);
     anim.bg_amount = t < 52 ? 6 : 0;
     anim.bg_color = RGB15(31, 22, 6);
-    if (t == 2) sfx_play(SFX_CHARGE);
+    rn_sfx_at(2, SFX_CHIME_RUNE);
+    rn_sfx_at(16, SFX_BEAM);
     if (grow > 8) {
         int s = rn_persp(side) * 5 / 4 * grow / 256;
         rn_gate(c, ox, oy, RT_SEAL, RB_EL, s, t * (t < 16 ? t / 2 : 8));
@@ -844,7 +878,11 @@ static void rn_sowilo(const RnCtx *c)
                 rn_spark(rn_lerp(ox, ex, u), rn_lerp(oy, ey, u), RS_STAR, RB_EL, 1);
             }
     }
-    if (impact_when(22, c->st, c->dx, c->dy)) rn_burst(c->dx, c->dy - 4, 8, 28, 0, 1);
+    if (impact_when(22, c->st, c->dx, c->dy)) {
+        a3_sfx_cue(SFX_EXPLODE);
+        feel.zoom = 14;
+        rn_burst(c->dx, c->dy - 4, 10, 30, 0, 1);
+    }
     if (t >= 22 && t < 50) {
         int ft = t - 22;
         int sc = 220 + rs(t * 20) * 40 / 256;
@@ -866,7 +904,8 @@ static void rn_siphon(const RnCtx *c)
         rn_ground(c->dx, c->fgy, RT_CIRCLE, RB_ARC, 460 * op / 256, 100, t * 4, 1);
         rn_ground(c->sx, c->ugy, RT_SEAL, RB_EL, 500 * op / 256, 96, -t * 3, 1);
     }
-    if (t == 4) sfx_play(SFX_DRAIN);
+    rn_sfx_at(4, SFX_CHIME_RUNE);
+    rn_sfx_at(14, SFX_DRAIN);
     if (impact_when(14, c->st, c->dx, c->dy)) rn_rise(c->dx, c->fgy, 24, 4, RB_EL);
     if (t >= 12 && t < 52) {
         anim.tint_side = foe;
@@ -917,9 +956,9 @@ static void rn_siphon(const RnCtx *c)
         rn_xf(it, sc, sc, -t * 5, 0);
         if (it) it->flags = ATTR0_BLEND;
     }
-    if (t == 62) {
+    if (t == 62 && !anim_frozen) {
         squash(side, 276, 236);
-        sfx_play(SFX_HEAL);
+        a3_sfx_cue(SFX_HEAL_CHIME);
     }
 }
 
@@ -927,7 +966,8 @@ static void rn_siphon(const RnCtx *c)
 static void anim_rune_frame(void)
 {
     if (anim.kind < AK_RUNE_BOLT || anim.kind >= AK_COUNT) return;
-    if (anim.t == 0) {
+    if (anim.t == 0 && !anim_frozen) {
+        fxdb_reset();
         copy32(VRAM_OBJ_TILES + RN_OT * 8, rune_gfx, RT_TILE_COUNT * 8);
         for (int i = 0; i < RN_PARTS; i++) rn_parts[i].life = 0;
     }
@@ -936,8 +976,8 @@ static void anim_rune_frame(void)
     RnCtx c;
     c.t = anim.t;
     c.side = anim.side;
-    c.foe = !anim.side;
-    c.dir = c.side == SIDE_ALLY ? 1 : -1;
+    c.foe = anim.target;
+    c.dir = (c.side & 1) ? -1 : 1;
     c.st = move_strength();
     c.sx = side_cx(c.side);
     c.sy = side_cy(c.side);

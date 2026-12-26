@@ -130,9 +130,9 @@ int main(void)
 
     test_project_visuals();
 
-    /* the outdoor art + tall grass + the elevation art; the Current Hall and the
-     * Drowned Bell are the 'tide' tileset, so the towns keep ~100 tiles for props */
-    CHECK(TILESETS[TS_COAST].tile_count <= 420, "the coast tileset stays under ~420 tiles");
+    /* Area-local residency loads only each map's used tiles into the 768-tile
+     * scene cache; the coast ROM catalog stays within the 1024-tile index limit. */
+    CHECK(TILESETS[TS_COAST].tile_count <= 1024, "the coast tileset catalog stays within 1024 tiles");
 
     /* budget, people and characters on every west map */
     int budget_ok = 1, people_ok = 1;

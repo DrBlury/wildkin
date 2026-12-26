@@ -42,14 +42,15 @@ lairs.
 | **Systems** | day and night, weather, farming, crafting minigames, energy and fusion, bikes, ferries and field abilities |
 | **Lorebook and quests** | regional lore, story, projects and field notes |
 
-**Expansion status:** The new routes, events and systems are integrated, but
-this is still a work in progress rather than a verified end-to-end campaign.
-ROM-backed probes have reached Lumen's Volt Hall Master and Port Brine's upper
-frontage; the recorded four-kin Master attempt lost without earning a crest.
-Neither a complete Act II/III playthrough nor the proposed 16–18-hour total
-has been measured. See [current integration status](docs/HANDOFF.md) and
-[playtime evidence](docs/handoff/playtime.md) before treating the full story
-as playtested.
+**Expansion status:** The expansion routes, events, Maple Market Hall,
+crafting stations, 16/16 `tiles2` overworld art, and 14-track regional music
+are integrated and verified across automated host and ROM checks. ROM-backed
+playthrough fixtures verify both an Act II Volt Hall Master clear
+(`FLAG_VOLT_CREST` awarded in `act2_clear.route`) and the separate
+four-kin loss-never-claims-crest guard, plus the Act III Port Brine arrival.
+Full human 16–18-hour Acts II/III playthrough logs remain optional for human
+testers; see [current integration status](docs/HANDOFF.md) and
+[playtime evidence](docs/handoff/playtime.md).
 
 **Connected underground routes:** Ten additional playable maps now link the
 Rootways, Tidal Underflow, Northern Karst, Ember Conduits and Dusk Hollows.
@@ -220,9 +221,9 @@ follows Elspeth's cross-region courier chain and surveys, plus local ring,
 lamp, chalk and cairn threads. Town project offers include the Brookmill
 tram, Cinder bridge, Timberline lift, Reedwick punt and Maple market;
 construction completes after dawn when requirements are met. Built tram and
-lift guides play short ride scenes, and the Reedwick punt has a boat voyage.
-The Maple market project can be completed but has no new hall or shop yet;
-see [integration status](docs/HANDOFF.md).
+lift guides play short ride scenes, the Reedwick punt has a boat voyage, and
+the completed Maple Market Hall opens in Maple Village (`MAP_MAPLE_MARKET`)
+with a rotating regional-goods shop; see [integration status](docs/HANDOFF.md).
 
 **FIELD NOTES:** Face and press **A** on a marked feature such as a hollow,
 sign, boulder or stretch of water to record its clue. Walking past it or
@@ -633,12 +634,13 @@ At Lumen's **Resonance Works**, Engineer Nell shows you four machines:
   the game's own movement rules and checks that nothing can trap you.
 - **A storm you can end**: until DRAKORA is answered the Vale is dark, rain
   falls and lightning flashes. Afterwards the sky clears.
-- **78 maps across twelve tilesets** (village, wild, interior, city, coast,
-  snow, cave, grim, crypt, volcanic, dream and farm), dressed with 264 kinds
-  of furniture and outdoor details. That includes fireplaces, pianos and
-  aquariums; lighthouses, boats and bell buoys; steam vents, forges and a
-  great bell; gravestones and wisps; moon lanterns and floating pages. Many
-  are animated, and most say something when you examine them.
+- **160 checked maps across all 16 `tiles2` area sets** (village, wild,
+  interior, city, coast, snow, cave, grim, dusk, crypt, volcanic, desert,
+  jungle, dream, tide and farm), dressed with furniture and outdoor details.
+  That includes fireplaces, pianos and aquariums; lighthouses, boats and bell
+  buoys; steam vents, forges and a great bell; gravestones and wisps; moon
+  lanterns and floating pages. Many are animated, and most say something
+  when you examine them.
 - **Keepers on the field**: in a bout with another keeper you both stand on
   the field: they stride in, strike their pose and throw their lantern, you
   wind up and throw yours, and when it is decided they walk back in, proud or
@@ -653,8 +655,10 @@ At Lumen's **Resonance Works**, Engineer Nell shows you four machines:
   ally's move and target; a win settles both wardens together. If you have
   fewer than two healthy kin, or a partner is absent or already defeated,
   the encounter falls back to a solo bout. This is not every trainer battle.
-- **Music and bouts**: map and battle cues use the game's own GBA music
-  sequencer; battle themes transition back to the field song afterward.
+- **Music and bouts**: 14 GBA tracks across regional themes, interiors,
+  wild/Master bouts, and Legend encounters (`tools/music/*.py`), driven by the
+  game's own GBA sequencer and mixer; battle themes transition back to the
+  field song afterward.
 - **Bouts that feel good**: 130 moves, each with its own animation. Blows
   freeze for a beat, flash, squash the target and shake the screen (harder on
   weak spots and perfect strikes). Big moves tint the sky with their type, HP
@@ -787,10 +791,11 @@ That writes `game.gba`. Other targets:
 - **Generated art.** Every tile, sprite, palette and particle is drawn by
   Python scripts in `tools/`. There's a small 3D-primitive renderer for the
   kin (one spec per kin in `tools/kin/`) and a pixel-art toolkit for terrain
-  and decor. Each of the 12 tilesets is its own module in `tools/tilesets/`.
-  An art lint fails the build if a tile has baked-in ground or its colours
-  don't fit a palette bank. The output is deterministic 4bpp
-  data in `src/gfx_*.h`, and CI checks that it is up to date.
+  and decor (`tools/tiles2/` for all 16 area sets, compiled via
+  `tools/gen_field_gfx.py`). An art lint fails the build if a tile has
+  baked-in ground or its colours don't fit a palette bank. The output is
+  deterministic 4bpp data in `src/gfx_*.h`, and CI checks that it is up to
+  date.
 - **Graphics.** Mode 0 with four layers: ground, a transparent decor layer,
   a top layer that draws tree tops and roofs over the player, and a bitmap
   canvas for text and menus with a variable-width font. Decor tiles are

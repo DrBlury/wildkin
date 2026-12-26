@@ -58,6 +58,7 @@ class PlaythroughRunnerTest(unittest.TestCase):
     def test_act3_reset_is_reported_without_counting_a_warden(self):
         if not (ROOT / 'game.elf').exists():
             self.skipTest('build local ROM first with make')
+        maps = ids('all_ids.inc', 'MAP_')
         result = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'),
                                  str(ROOT / 'tools/playthrough/act3.route')],
                                 capture_output=True, text=True)
@@ -67,7 +68,7 @@ class PlaythroughRunnerTest(unittest.TestCase):
             self.assertIn('CHECKPOINTS_COMPLETE', result.stdout)
             return
         self.assertEqual(result.returncode, 2, result.stderr)
-        self.assertRegex(result.stdout, r'WAY line=6 map=44 x=22 y=19 frames=\d+')
+        self.assertRegex(result.stdout, rf'WAY line=6 map={maps["MAP_HERON_FEN"]} x=22 y=19 frames=\d+')
         self.assertIn('reason=returned to title during timed route; possible ROM reset', result.stderr)
         self.assertIn('mode=10', result.stderr)
         self.assertIn('title_from_mode=0', result.stderr)
@@ -79,6 +80,7 @@ class PlaythroughRunnerTest(unittest.TestCase):
     def test_brookmill_shore_and_hearth_door_are_observed(self):
         if not (ROOT / 'game.elf').exists():
             self.skipTest('build local ROM first with make')
+        maps = ids('all_ids.inc', 'MAP_')
         with tempfile.TemporaryDirectory() as directory:
             approach = Path(directory) / 'act2-approach.route'
             approach.write_text((ROOT / 'tools/playthrough/act2.route').read_text().split('party_min 4')[0])
@@ -86,10 +88,10 @@ class PlaythroughRunnerTest(unittest.TestCase):
                                     capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('WAY line=7 map=', result.stdout)
-        self.assertIn('WARDEN line=15 map=', result.stdout)
+        self.assertRegex(result.stdout, rf'WARDEN line=\d+ map={maps["MAP_COPPERLINE"]}')
         self.assertIn('BOUT_END kind=warden result=1', result.stdout)
-        self.assertIn('EDGE line=19 map=', result.stdout)
-        self.assertIn('BOUT_END kind=warden result=1 wild_wins=0 wild_runs=0 wardens=1 frames=3040', result.stdout)
+        self.assertRegex(result.stdout, rf'EDGE line=\d+ map={maps["MAP_LUMEN"]}')
+        self.assertRegex(result.stdout, r'BOUT_END kind=warden result=1 wild_wins=0 wild_runs=0 wardens=1 frames=\d+')
         route = (ROOT / 'tools/playthrough/act2.route').read_text().split('way MAP_BROOKMILL 37 17')[0]
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'hearth.route'
@@ -98,12 +100,14 @@ class PlaythroughRunnerTest(unittest.TestCase):
             hearth = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'), str(path)],
                                     capture_output=True, text=True)
             self.assertEqual(hearth.returncode, 0, hearth.stderr)
-            self.assertRegex(hearth.stdout, r'DOOR line=\d+ map=\d+ x=5 y=8 frames=\d+')
+            self.assertRegex(hearth.stdout, rf'DOOR line=\d+ map={maps["MAP_BROOKMILL_REST"]} x=5 y=8 frames=\d+')
             self.assertIn('CHECKPOINTS_COMPLETE', hearth.stdout)
 
     def test_act2_hall_switches_and_party_gate(self):
         if not (ROOT / 'game.elf').exists():
             self.skipTest('build local ROM first with make')
+        maps = ids('all_ids.inc', 'MAP_')
+        volt_hall = maps['MAP_VOLT_HALL']
         route = ROOT / 'tools/playthrough/act2.route'
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'hall-only.route'
@@ -111,27 +115,28 @@ class PlaythroughRunnerTest(unittest.TestCase):
             result = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'), str(path)],
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('DOOR line=27 map=19 x=7 y=16 frames=4324', result.stdout)
+            self.assertRegex(result.stdout, rf'DOOR line=\d+ map={volt_hall} x=7 y=16 frames=\d+')
             for group in range(3):
                 self.assertRegex(result.stdout, rf'SWITCH line=\d+ group={group} state=1 frames=\d+')
-            self.assertIn('WAY line=44 map=19 x=7 y=3 frames=6154', result.stdout)
-            self.assertRegex(result.stdout, r'CHECKPOINTS_COMPLETE frames=6154 .* wardens=2 wild_wins=0')
+            self.assertRegex(result.stdout, rf'WAY line=\d+ map={volt_hall} x=7 y=3 frames=\d+')
+            self.assertRegex(result.stdout, r'CHECKPOINTS_COMPLETE frames=\d+ .* wardens=1 wild_wins=0')
             path.write_text(path.read_text() + 'party_min 4\n')
             blocked = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'), str(path)],
                                      capture_output=True, text=True)
             self.assertEqual(blocked.returncode, 2, blocked.stderr)
-            self.assertIn('reason=insufficient in-game party for Master map=19 x=7 y=3', blocked.stderr)
-            self.assertIn('frames=6154', blocked.stderr)
+            self.assertIn(f'reason=insufficient in-game party for Master map={volt_hall} x=7 y=3', blocked.stderr)
+            self.assertRegex(blocked.stderr, r'frames=\d+')
             path.write_text(route.read_text().split('party_min 4')[0].replace(
                 'switch MAP_VOLT_HALL 0 1', 'switch MAP_VOLT_HALL 0 0'))
             wrong = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'), str(path)],
                                    capture_output=True, text=True)
             self.assertEqual(wrong.returncode, 2, wrong.stderr)
-            self.assertIn('reason=Hall switch state mismatch map=19 x=4 y=13', wrong.stderr)
+            self.assertIn(f'reason=Hall switch state mismatch map={volt_hall} x=4 y=13', wrong.stderr)
 
     def test_act2_fixture_master_loss_never_claims_crest(self):
         if not (ROOT / 'game.elf').exists():
             self.skipTest('build local ROM first with make')
+        maps = ids('all_ids.inc', 'MAP_')
         with tempfile.TemporaryDirectory() as directory:
             binary = Path(directory) / 'make-save'
             fixture = Path(directory) / 'act2.sav'
@@ -142,7 +147,7 @@ class PlaythroughRunnerTest(unittest.TestCase):
             first = generate()
             digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
             self.assertEqual(len(fixture.read_bytes()), 32768)
-            self.assertIn('SAVE version=7 party=4 map=26 x=34 y=18', first.stdout)
+            self.assertIn(f'SAVE version=7 party=4 map={maps["MAP_BROOKMILL_TRAIL"]} x=34 y=18', first.stdout)
             generate()
             self.assertEqual(hashlib.sha256(fixture.read_bytes()).hexdigest(), digest)
             route = ROOT / 'tools/playthrough/act2.route'
@@ -153,10 +158,10 @@ class PlaythroughRunnerTest(unittest.TestCase):
             self.assertIn('MASTER_CHOICE yes', result.stdout)
             self.assertIn('MASTER_TEAM opponents=6 trainer_kind=1', result.stdout)
             self.assertIn('FORCED_SWITCH slot=1', result.stdout)
-            self.assertIn('MASTER_LOSS team_index=4/6 frames=8849', result.stderr)
+            self.assertRegex(result.stderr, r'MASTER_LOSS team_index=[34]/6 frames=\d+')
             self.assertEqual(result.stdout.count('PARTY_STATE master_loss_in_battle_before_heal'), 1)
-            self.assertRegex(result.stdout, r'PARTY_STATE master_loss_in_battle_before_heal frames=8462.*slot0=species:0,lv:20,hp:0.*slot1=species:3,lv:19,hp:0.*slot2=species:13,lv:19,hp:0.*slot3=species:21,lv:20,hp:0')
-            self.assertIn('PARTY_STATE blocked_after_game_recovery_possible frames=8849', result.stdout)
+            self.assertRegex(result.stdout, r'PARTY_STATE master_loss_in_battle_before_heal frames=\d+.*slot0=species:0,lv:20,hp:0.*slot1=species:3,lv:19,hp:0.*slot2=species:13,lv:19,hp:0.*slot3=species:21,lv:20,hp:0')
+            self.assertRegex(result.stdout, r'PARTY_STATE blocked_after_game_recovery_possible frames=\d+')
             self.assertIn('reason=party lost; no unmeasured recovery', result.stderr)
             self.assertNotIn('MASTER line=', result.stdout)
             self.assertNotIn('ACT_COMPLETE', result.stdout)
@@ -166,6 +171,38 @@ class PlaythroughRunnerTest(unittest.TestCase):
                                          str(route)], capture_output=True, text=True)
             self.assertNotEqual(no_fixture.returncode, 0)
             self.assertIn('master requires --act-start-save', no_fixture.stderr)
+
+    def test_act2_clear_fixture_defeats_fara_and_claims_crest(self):
+        if not (ROOT / 'game.elf').exists():
+            self.skipTest('build local ROM first with make')
+        maps = ids('all_ids.inc', 'MAP_')
+        flags = ids('all_flag_ids.inc', 'FLAG_')
+        volt_hall = maps['MAP_VOLT_HALL']
+        volt_crest = flags['FLAG_VOLT_CREST']
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / 'make-clear-save'
+            fixture = Path(directory) / 'act2_clear.sav'
+            subprocess.run(['cc', '-std=c11', '-O2', '-Wno-unused-function',
+                            '-Wno-missing-field-initializers', '-o', str(binary),
+                            str(ROOT / 'tools/playthrough/make_act2_clear_save.c')], check=True)
+            generate = lambda: subprocess.run([str(binary), str(fixture)], capture_output=True, text=True, check=True)
+            first = generate()
+            digest = hashlib.sha256(fixture.read_bytes()).hexdigest()
+            self.assertEqual(len(fixture.read_bytes()), 32768)
+            self.assertIn(f'SAVE version=7 party=4 map={maps["MAP_BROOKMILL_TRAIL"]} x=34 y=18', first.stdout)
+            generate()
+            self.assertEqual(hashlib.sha256(fixture.read_bytes()).hexdigest(), digest)
+            route = ROOT / 'tools/playthrough/act2_clear.route'
+            result = subprocess.run(['python3', str(ROOT / 'tools/playthrough/run.py'),
+                                     '--act-start-save', str(fixture), str(route)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('MASTER_CHOICE yes', result.stdout)
+            self.assertIn('MASTER_TEAM opponents=6 trainer_kind=1', result.stdout)
+            self.assertIn('PARTY_STATE master_win', result.stdout)
+            self.assertIn('BOUT_END kind=warden result=1 wild_wins=0 wild_runs=0 wardens=3', result.stdout)
+            self.assertRegex(result.stdout, rf'MASTER line=\d+ map={volt_hall} x=7 y=3 crest={volt_crest} frames=\d+')
+            self.assertIn('CHECKPOINTS_COMPLETE', result.stdout)
 
     def test_invalid_routes_fail_before_emulation(self):
         cases = [

@@ -247,9 +247,48 @@ static void test_people(void)
     CHECK(1, "saga people placement inspected on loaded maps");
 }
 
+static void test_maple_market_stock(void)
+{
+    static const u8 required[] = {
+        ITEM_IRON_ORE, ITEM_COAL, ITEM_MINT_LEAF, ITEM_HEARTGLASS_SAND, ITEM_SALT,
+        ITEM_LURE_INCENSE, ITEM_GRAND_TONIC, ITEM_WAKE_BELL,
+    };
+    u8 stock_d1[24], stock_d2[24], stock_late[24];
+    fresh_game();
+    gtime.day = 1;
+    int n1 = maple_market_build_stock(stock_d1, 24);
+    gtime.day = 2;
+    int n2 = maple_market_build_stock(stock_d2, 24);
+    flag_set(FLAG_TIDE_CREST);
+    flag_set(FLAG_CREST_ANVIL);
+    flag_set(FLAG_RIME_CREST);
+    int nlate = maple_market_build_stock(stock_late, 24);
+    CHECK(n1 > 10 && n2 > 10 && nlate > n1,
+          "Maple Market stock is populated and scales up with regional crests");
+    CHECK(memcmp(stock_d1, stock_d2, (size_t)n1) != 0,
+          "Maple Market daily rotation changes offerings across days");
+    for (int i = 0; i < nlate; i++) {
+        CHECK(ITEMS[stock_late[i]].price > 0, "every Maple Market item has a nonzero coin price");
+        for (int j = i + 1; j < nlate; j++)
+            CHECK(stock_late[i] != stock_late[j], "Maple Market stock has no duplicate entries");
+    }
+    for (unsigned r = 0; r < sizeof(required); r++) {
+        int found = 0;
+        for (int i = 0; i < nlate; i++)
+            if (stock_late[i] == required[r]) found = 1;
+        CHECK(found, "Maple Market stocks required regional ingredients, lures, and brews");
+    }
+    int has_seed = 0, has_shard = 0;
+    for (int i = 0; i < nlate; i++) {
+        if (ITEMS[stock_late[i]].kind == IK_PLANT) has_seed = 1;
+        if (ITEMS[stock_late[i]].kind == IK_SHARD) has_shard = 1;
+    }
+    CHECK(has_seed && has_shard, "Maple Market sells regional farm seeds and evolution shards");
+}
+
 int main(void)
 {
-    test_quests(); test_notes(); test_notes_ui(); test_projects(); test_courier(); test_survey_and_legends(); test_shortcuts(); test_people();
+    test_quests(); test_notes(); test_notes_ui(); test_projects(); test_courier(); test_survey_and_legends(); test_shortcuts(); test_people(); test_maple_market_stock();
     printf("saga: %d failure(s)\n", failures);
     return failures ? 1 : 0;
 }

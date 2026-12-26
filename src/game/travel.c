@@ -141,6 +141,7 @@ static int travel_ability_kin(int ab)
 }
 
 static int travel_surfing(void) { return travel.surfing; }
+static int travel_biking_now(void) { return travel.biking && !travel.surfing; }
 static int travel_hides_follower(void) { return travel.surfing; }
 
 /* ================================================================ */
@@ -264,7 +265,7 @@ static void plates_update(int animate)
     for (int i = 0; i < tobj_count; i++)
         if (tobj[i].kind == OBJ_PLATE) {
             int down = boulder_at_lv(tobj[i].x, tobj[i].y, tobj[i].level) >= 0;   /* only on its level */
-            if (animate && down && !tobj[i].state) sfx_play(SFX_CONFIRM);
+            if (animate && down && !tobj[i].state) sfx_play(SFX_SWITCH);
             tobj[i].state = (u8)down;
         }
     for (int i = 0; i < tobj_count; i++) {
@@ -280,19 +281,22 @@ static void plates_update(int animate)
         g->state = (u8)(animate ? 1 : 2);
         g->anim = 0;
         pbit_set(g->bit);
-        if (animate) sfx_play(SFX_STAT_UP);
+        if (animate) sfx_play(SFX_SECRET);
     }
 }
 
 /* Open every gate of a group from a script (a lever, a Hall Master...). */
 MAYBE_UNUSED static void travel_gate_open(int group)
 {
+    int opened = 0;
     for (int i = 0; i < tobj_count; i++)
         if (tobj[i].kind == OBJ_GATE && tobj[i].arg == group && !tobj[i].state) {
             tobj[i].state = 1;
             tobj[i].anim = 0;
             pbit_set(tobj[i].bit);
+            opened = 1;
         }
+    if (opened) sfx_play(SFX_SECRET);
 }
 
 /* A legend answered / a chest emptied (called by the bout glue). */
@@ -555,7 +559,7 @@ static int boulder_push(int i, int dir)
     o->oy = (s8)(-DIR_DY[dir] * (drop ? 32 : 16));
     grid_cell(ox, oy);
     grid_cell(bx, by);
-    sfx_play(drop ? SFX_LEDGE : SFX_ROCK);
+    sfx_play(drop ? SFX_LEDGE : SFX_BOULDER);
     tv.push_t = 16;
     plates_update(1);
     return 1;
@@ -571,6 +575,7 @@ static int travel_player_move(int dir, int nx, int ny, int nl, int top)
         if (travel_surf_cell(nx, ny)) {
             actor_start_move(&player, dir);
             actor_step(&player, travel_speed(key_down(KEY_B) ? 2 : 1));
+            if (((nx + ny) & 1) == 0) sfx_play(SFX_STEP_WATER);
             return 1;
         }
         if (cell_walkable(nx, ny) && !(cell_attr(nx, ny) & A_WATER)) {
@@ -579,7 +584,7 @@ static int travel_player_move(int dir, int nx, int ny, int nl, int top)
             actor_start_move(&player, dir);
             player.hop = 16;
             tv.hop1 = 1;
-            sfx_play(SFX_SPLASH);
+            sfx_play(SFX_SURF_WAVE);
             set_splash(ox, oy);
             follower_sync();
             if (follower.shown) kin_place(&follower, follower.species, follower.lustrous, ox, oy, dir);
@@ -618,9 +623,11 @@ static int forced_can_enter(int d)
 static void forced_move(int d)
 {
     int ox = player.x, oy = player.y;
+    int was_slide = tv.slide;
     actor_start_move(&player, d);
     if (follower_active()) kin_follow(&follower, ox, oy, 0);
     tv.slide = 1;
+    if (!was_slide) sfx_play(travel.surfing ? SFX_SURF_WAVE : SFX_ICE_SLIDE);
     player.anim = 0;
     actor_step(&player, 2);
     if (follower_active() && follower.a.moving) actor_step(&follower.a, 2);
@@ -632,7 +639,7 @@ static void switch_press(const TObj *s)
     sw_on[g] ^= 1;
     for (int i = 0; i < tobj_count; i++)
         if (tobj[i].kind == OBJ_BARRIER && (tobj[i].arg & 15) == g) tobj[i].state = (u8)barrier_up(&tobj[i]);
-    sfx_play(SFX_ZAP);
+    sfx_play(SFX_SWITCH);
 }
 
 static int pad_teleport(int x, int y)
@@ -649,7 +656,7 @@ static int pad_teleport(int x, int y)
     player.y = (s16)py;
     player.ox = player.oy = 0;
     follower_reset();
-    sfx_play(SFX_DREAM);
+    sfx_play(SFX_WARP);
     tv.busy = 14;
     return 1;
 }
@@ -710,20 +717,22 @@ static int bike_toggle(int quiet)
     if (bag[ITEM_BIKE] <= 0) return 0;
     if (travel.biking) {
         travel.biking = 0;
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_MENU_CLOSE);
         if (!quiet) dlg_say("You got off the BIKE.");
         return 1;
     }
     if (travel.surfing) {
+        sfx_play(SFX_ERROR);
         dlg_say("You can't ride a BIKE on the water!");
         return 0;
     }
     if (!map_outdoor()) {
+        sfx_play(SFX_ERROR);
         dlg_say("There's no room to ride a BIKE in here.");
         return 0;
     }
     travel.biking = 1;
-    sfx_play(SFX_CONFIRM);
+    sfx_play(SFX_BIKE_BELL);
     if (!quiet) dlg_say("You got on the BIKE.");
     return 1;
 }
@@ -737,7 +746,8 @@ static void surf_begin(void)
     actor_start_move(&player, dir);
     player.hop = 16;
     tv.hop1 = 1;
-    sfx_play(SFX_SPLASH);
+    sfx_play(SFX_SURF_WAVE);
+    sfx_play_cry(travel.mount, CRY_HAPPY);
     set_splash(player.x, player.y);
 }
 
@@ -763,7 +773,8 @@ static void strength_use(void)
     tv.strength_on = 1;
     str_copy(msg, kin_name(&party[k]));
     str_put(msg, " used STRENGTH! It can push heavy boulders now.");
-    sfx_play(SFX_ROCK);
+    sfx_play(SFX_BOULDER);
+    sfx_play_cry(party[k].species, CRY_FIERCE);
     dlg_say(msg);
 }
 
@@ -780,6 +791,7 @@ static void light_use(void)
     str_copy(msg, kin_name(&party[k]));
     str_put(msg, " used LIGHT! Its glow pushes the dark back.");
     sfx_play(SFX_SPARKLE);
+    sfx_play_cry(party[k].species, CRY_HAPPY);
     dlg_say(msg);
 }
 
@@ -801,7 +813,7 @@ static void teleport_go(void)
     if (!hearth_spot(&x, &y)) return;
     travel.surfing = 0;
     travel.biking = 0;
-    sfx_play(SFX_DREAM);
+    sfx_play(SFX_WARP);
     field_begin_warp(travel.last_hearth, x, y, DIR_UP);
 }
 
@@ -929,7 +941,7 @@ static void rune_arrive(void)
     field_enter_map(MAP_HOME, HOME_X, HOME_Y, DIR_DOWN);
     rune_load_gfx();
     set_brightness(16);
-    sfx_play(SFX_DREAM);
+    sfx_play(SFX_WARP);
     rune.active = 2;
     rune.t = 0;
     for (int i = 0; i < RUNE_SPARKS; i++) rune.spark[i].life = 0;
@@ -993,7 +1005,7 @@ static int travel_rune_update(void)
             int y = (rune_feet_y() - 2) * 16 + rune_sin(a) * rx * 3 / 128;
             rune_spark_add(x, y, -rune_cos(a) / 64, -(10 + rune_rand(14)), 24 + rune_rand(14));
         }
-        if (t == 36) sfx_play(SFX_SPARKLE);
+        if (t == 36) sfx_play(SFX_CHIME_RUNE);
         if (t == 72) sfx_play(SFX_ASTRAL);
         if (t >= RUNE_CHARGE - 26) rune_glow((t - (RUNE_CHARGE - 26)) * 16 / 22, t >= RUNE_CHARGE - 5);
         if (t >= RUNE_CHARGE) rune_arrive();
@@ -1168,7 +1180,7 @@ static void travel_dark_frame(int active)
         return;
     }
     int r = travel_light_radius();
-    int cx = player.x * 16 + player.ox - cam_x + 8, cy = player.y * 16 + player.oy - cam_y + 2;
+    int cx = player.x * 16 + player.ox - cam_x + 8, cy = player.y * 16 + player.oy - cam_y + 6;
     u16 *wl = dark_lines[dark_buf ^= 1];
     for (int y = 0; y < SCREEN_HEIGHT; y++) {
         int d = y - cy, h2 = r * r - d * d;
@@ -1280,13 +1292,22 @@ static int travel_update(void)
     return 0;
 }
 
+static int travel_bike_cached_frame = -1;
+static unsigned travel_bike_cached_fc = 0xFFFFFFFFu;
+
 /* The player's sprite on the bike (a 32x32 in the player palette). */
 static int travel_player_entry(FieldSprite *e, int lift)
 {
     if (!travel.biking || travel.surfing) return 0;
     int f = player.facing == DIR_UP ? 2 : (player.facing == DIR_LEFT || player.facing == DIR_RIGHT) ? 4 : 0;
     if (player.moving) f += (player.anim >> 2) & 1;
-    copy32(VRAM_OBJ_TILES + OT_BIKE * 8, travel_bike_gfx[f], 16 * 8);
+    if (sprite_cache_dirty || (unsigned)(frame_count - travel_bike_cached_fc) > 1u)
+        travel_bike_cached_frame = -1;
+    travel_bike_cached_fc = frame_count;
+    if (travel_bike_cached_frame != f) {
+        copy32(VRAM_OBJ_TILES + OT_BIKE * 8, travel_bike_gfx[f], 16 * 8);
+        travel_bike_cached_frame = f;
+    }
     *e = (FieldSprite){ player.y * 16 + player.oy, player.x * 16 + player.ox, 1, OT_BIKE | (lift << 16),
                         OBANK_PLAYER, player.facing == DIR_RIGHT };
     return 1;
@@ -1408,6 +1429,7 @@ static void travel_draw_floor(void)
  * load, menu, bout and screen). */
 static void travel_load_gfx(void)
 {
+    travel_bike_cached_frame = -1;
     copy32(VRAM_OBJ_TILES + OT_TT(0) * 8, travel_obj32, TT_COUNT * 64);
     copy32(VRAM_OBJ_TILES + OT_TO(0) * 8, travel_obj16, TO_COUNT * 32);
     copy32(VRAM_OBJ_TILES + OT_TX(0) * 8, travel_fx16, TX_COUNT * 32);
@@ -1576,7 +1598,8 @@ static void voyage_update(void)
     if (voy.t < 16) set_brightness(-(16 - voy.t));
     else if (voy.t >= VOY_END - 16) set_brightness(-clampi(voy.t - (VOY_END - 16), 0, 16));
     else set_brightness(0);
-    if (voy.t == 40) sfx_play(SFX_WIND);
+    if (voy.t == 16) sfx_play(SFX_SURF_WAVE);
+    if (voy.t == 56) sfx_play(SFX_WIND);
     if (voy.t >= VOY_END) voyage_land();
 }
 
@@ -1682,8 +1705,8 @@ static void project_ride_update(void)
     else if (project_ride.t >= PROJECT_RIDE_END - 16)
         set_brightness(-clampi(project_ride.t - (PROJECT_RIDE_END - 16), 0, 16));
     else set_brightness(0);
-    if (project_ride.t == 20) sfx_play(project_ride.kind == PROJECT_RIDE_TRAM ? SFX_ROCK : SFX_WIND);
-    if (project_ride.t == 64 && project_ride.kind == PROJECT_RIDE_TRAM) sfx_play(SFX_ROCK);
+    if (project_ride.t == 20) sfx_play(project_ride.kind == PROJECT_RIDE_TRAM ? SFX_BOULDER : SFX_FLY_WHOOSH);
+    if (project_ride.t == 64 && project_ride.kind == PROJECT_RIDE_TRAM) sfx_play(SFX_BIKE_BELL);
     if (project_ride.t >= PROJECT_RIDE_END) project_ride_land();
 }
 
@@ -1701,46 +1724,106 @@ static void project_ride_present(void)
     REG_BG0VOFS = project_ride.kind == PROJECT_RIDE_LIFT ? (u16)(project_ride.t / 2) : 0;
 }
 
-/* A compact four-tile land backdrop and a 32x32 tram car / cable platform.
+/* A compact eight-tile land backdrop and a 32x32 tram car / cable gondola.
  * Drawn into the temporary voyage VRAM slot; field_return restores field art. */
 static void project_ride_art(int kind)
 {
-    u32 tiles[4][8], car[128];
-    for (int row = 0; row < 8; row++) {
-        tiles[0][row] = 0x66666666; /* open sky */
-        tiles[1][row] = row < 3 ? 0x77777777 : 0x99999999; /* hillside */
-        tiles[2][row] = row == 2 || row == 6 ? 0x11111111 : 0x33333333; /* rails */
-        tiles[3][row] = row == 4 ? 0x11111111 : 0x66666666; /* cable */
-    }
+    static const u32 bg_tiles[8][8] = {
+        /* 0: open sky */
+        { 0x44444444, 0x44444444, 0x44444444, 0x44444444, 0x44444444, 0x44444444, 0x44444444, 0x44444444 },
+        /* 1: rolling pine ridge */
+        { 0x44444444, 0x44884444, 0x48778448, 0x87887887, 0x88988888, 0x99998998, 0x99999999, 0x99899999 },
+        /* 2: steel rails & wooden sleepers on stone ballast */
+        { 0xAAAAAAAA, 0xBBBBBBBB, 0x11111111, 0xFF1FF1FF, 0xFF1FF1FF, 0xBBBBBBBB, 0x11111111, 0xAAFFAAFF },
+        /* 3: overhead cable against sky */
+        { 0x44444444, 0x44444444, 0x44444444, 0xBBBBBBBB, 0x11111111, 0x44444444, 0x44444444, 0x44444444 },
+        /* 4: drifting cloud puff */
+        { 0x44444444, 0x44555444, 0x45555544, 0x55555554, 0xCC5555CC, 0x4CCCCCC4, 0x44444444, 0x44444444 },
+        /* 5: distant snow-capped mountain peak */
+        { 0x44454444, 0x44555444, 0x455C5544, 0x4CCCACC4, 0xCAACAAAC, 0xAAABAAAA, 0xABBBBBBA, 0xBBBBBBBB },
+        /* 6: green meadow embankment */
+        { 0x77777777, 0x87887887, 0x88888888, 0x89889888, 0x99999999, 0x9A999A99, 0xAAAAAAAA, 0xBBBBBBBB },
+        /* 7: snowy mountain slope */
+        { 0xCCCCCCCC, 0x55C55CC5, 0xCCCCCCCA, 0xAA9AAA9A, 0x99989998, 0x99999999, 0x89998999, 0x99999999 },
+    };
+    u32 car[128];
     for (int i = 0; i < 128; i++) car[i] = 0;
     for (int y = 0; y < 32; y++)
         for (int x = 0; x < 32; x++) {
             int ink = 0;
             if (kind == PROJECT_RIDE_TRAM) {
-                if (x >= 2 && x <= 29 && y >= 8 && y <= 25) ink = 10;
-                if (x >= 4 && x <= 27 && y >= 11 && y <= 17) ink = 5;
-                if ((x >= 7 && x <= 8) || (x >= 16 && x <= 17) || (x >= 26 && x <= 27))
-                    if (y >= 11 && y <= 18) ink = 1;
-                if (((x >= 6 && x <= 10) || (x >= 22 && x <= 26)) && y >= 26 && y <= 29) ink = 1;
-                if (y == 7 || y == 25) ink = x >= 2 && x <= 29 ? 1 : 0;
+                if (y >= 6 && y <= 8 && x >= 4 && x <= 27) {
+                    if (y == 6 && (x < 6 || x > 25)) ink = 0;
+                    else if (y == 6 || x == 4 || x == 27) ink = 1;
+                    else ink = (y == 7) ? 11 : 10;
+                } else if (y >= 9 && y <= 25 && x >= 2 && x <= 29) {
+                    if (x == 2 || x == 29 || y == 9 || y == 25) ink = 1;
+                    else if (y >= 11 && y <= 16 &&
+                             ((x >= 5 && x <= 9) || (x >= 13 && x <= 18) || (x >= 22 && x <= 26))) {
+                        if (x == 5 || x == 9 || x == 13 || x == 18 || x == 22 || x == 26 || y == 11 || y == 16)
+                            ink = 1;
+                        else
+                            ink = (y == 12 && (x == 6 || x == 14 || x == 23)) ? 12 : 13;
+                    } else if (y == 17) ink = 6;
+                    else if (y == 18) ink = 4;
+                    else if (y >= 19 && y <= 24) ink = (y == 24) ? 3 : 2;
+                    else ink = 8;
+                    if (x >= 27 && x <= 28 && y >= 19 && y <= 21) ink = (y == 20) ? 12 : 6;
+                } else if (y >= 26 && y <= 29 && ((x >= 5 && x <= 10) || (x >= 21 && x <= 26))) {
+                    int lx = x <= 10 ? x - 5 : x - 21;
+                    int ly = y - 26;
+                    if ((lx == 0 || lx == 5) && (ly == 0 || ly == 3)) ink = 0;
+                    else if (lx >= 2 && lx <= 3 && ly >= 1 && ly <= 2) ink = 11;
+                    else ink = 1;
+                }
             } else {
-                if (x >= 4 && x <= 27 && y >= 8 && y <= 25) ink = 8;
-                if (x >= 6 && x <= 25 && y >= 11 && y <= 19) ink = 5;
-                if ((x == 14 || x == 17) && y >= 10 && y <= 23) ink = 1;
-                if (y >= 3 && y <= 7 && x >= 14 && x <= 17) ink = 1;
-                if (y >= 24 && y <= 27 && x >= 2 && x <= 29) ink = 1;
+                if (y <= 3 && ((x >= 11 && x <= 14) || (x >= 17 && x <= 20))) {
+                    int lx = x <= 14 ? x - 11 : x - 17;
+                    ink = (lx == 1 || lx == 2) && (y == 1 || y == 2) ? 11 : 1;
+                } else if (y >= 4 && y <= 7 && x >= 14 && x <= 17) {
+                    ink = (x == 15 || x == 16) ? 10 : 1;
+                } else if (y >= 8 && y <= 10 && x >= 5 && x <= 26) {
+                    if (y == 8 && (x < 7 || x > 24)) ink = 0;
+                    else if (y == 8 || x == 5 || x == 26) ink = 1;
+                    else ink = (y == 9) ? 4 : 3;
+                } else if (y >= 11 && y <= 24 && x >= 4 && x <= 27) {
+                    if (x == 4 || x == 27 || y == 11 || y == 24) ink = 1;
+                    else if (y >= 12 && y <= 17 && ((x >= 7 && x <= 14) || (x >= 17 && x <= 24))) {
+                        if (x == 7 || x == 14 || x == 17 || x == 24 || y == 12 || y == 17) ink = 1;
+                        else ink = (y == 13 && (x == 8 || x == 18)) ? 12 : 13;
+                    } else if (y == 18) ink = 6;
+                    else if (y >= 19 && y <= 23) ink = (y == 23) ? 3 : 2;
+                    else ink = 8;
+                } else if (y >= 25 && y <= 27 && x >= 3 && x <= 28) {
+                    ink = (y == 26 && x > 4 && x < 27) ? 10 : 1;
+                }
             }
             int word = ((y / 8) * 4 + x / 8) * 8 + y % 8;
             car[word] |= (u32)ink << ((x % 8) * 4);
         }
-    copy32(VRAM_SCENE_TILES, tiles, 4 * 8);
+    copy32(VRAM_SCENE_TILES, bg_tiles, 8 * 8);
     copy32(VRAM_OBJ_TILES + OT_BOAT * 8, car, 128);
     u16 *screen = VRAM_MAP(SB_FIELD_BOTTOM);
     for (int y = 0; y < 32; y++)
-        for (int x = 0; x < 32; x++)
-            screen[y * 32 + x] = kind == PROJECT_RIDE_TRAM
-                ? (y < 9 ? 0 : y < 13 ? 1 : 2)
-                : (y < 6 ? 3 : y < 16 ? 0 : 1);
+        for (int x = 0; x < 32; x++) {
+            u16 tile = 0;
+            if (kind == PROJECT_RIDE_TRAM) {
+                if (y <= 6) tile = (y == 3 && (x & 7) == 3) || (y == 5 && (x & 7) == 6) ? 4 : 0;
+                else if (y <= 8) tile = (x & 3) == 1 ? 5 : 1;
+                else if (y <= 10) tile = 1;
+                else if (y <= 13) tile = 6;
+                else if (y == 14) tile = 2;
+                else tile = 6;
+            } else {
+                if (y <= 2) tile = (y == 1 && (x & 7) == 2) ? 4 : 0;
+                else if (y == 3) tile = 3;
+                else if (y <= 8) tile = (y == 5 && (x & 7) == 5) ? 4 : 0;
+                else if (y <= 11) tile = 5;
+                else if (y <= 14) tile = 7;
+                else tile = 1;
+            }
+            screen[y * 32 + x] = tile;
+        }
     load_pal(bg_palette, travel_map_palette);
     load_pal(obj_palette + OBANK_TRAVEL * 16, travel_misc_palette);
 }
@@ -1863,13 +1946,15 @@ static void wm_update(void)
 {
     wm.t++;
     if (key_hit(KEY_B) || key_hit(KEY_START) || (!wm.fly && key_hit(KEY_A))) {
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_MENU_CLOSE);
         field_return();
         return;
     }
     if (wm.fly && wm.n && key_hit(KEY_A)) {
         const FlyPoint *f = &FLY_POINTS[wm.pt[wm.cur]];
-        sfx_play(SFX_WIND);
+        int fk = travel_ability_kin(AB_FLY);
+        sfx_play(SFX_FLY_WHOOSH);
+        if (fk >= 0) sfx_play_cry(party[fk].species, CRY_HAPPY);
         travel.biking = 0;
         travel_arrive(f->map, f->x, f->y, DIR_DOWN);
         return;
@@ -1879,7 +1964,7 @@ static void wm_update(void)
         if (wm.underground) underworld_collect();
         canvas_clear();
         wm_caption();
-        sfx_play(SFX_CURSOR);
+        sfx_play(SFX_TAB);
         return;
     }
     if (wm.underground) {

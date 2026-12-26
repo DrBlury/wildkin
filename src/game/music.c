@@ -122,17 +122,20 @@ static s8 mus_buf[MUS_MIX_LEN * 2 + 32] __attribute__((aligned(4)));
 static struct {
     u8 song, next;      /* playing song, song to start after the fade */
     u8 fading, play_buf, started, silent;   /* silent: buffers cleared since the mix went quiet */
+    u8 cut_smooth, pad_s;
     u8 num, den;
     u16 tacc;
-    s16 fade;           /* 0..256 */
+    s16 fade;           /* 0..256 fade-out / fade-in gain */
     s16 duck;           /* 0..256 */
     u16 master;         /* last computed master gain */
     u32 frames;         /* frames since the song started */
-} mus = { SONG_NONE, SONG_NONE, 0, 0, 0, 2, 1, 1, 0, 256, 256, 0, 0 };
+    s8 prev_sample;     /* last sample mixed (anti-click smoothing on cuts) */
+} mus = { SONG_NONE, SONG_NONE, 0, 0, 0, 2, 0, 0, 1, 1, 0, 256, 256, 0, 0, 0 };
 
 /* Requests from the game (main thread) to the interrupt. */
 enum { MREQ_FADE = 1, MREQ_NOW };
 static volatile u8 mus_req_song = SONG_NONE, mus_req_mode, mus_req_seq;
+static volatile u8 mus_menu_duck;   /* gentle BGM dip for quiet reading/menu screens */
 static u8 mus_req_seen;
 static u8 mus_want = SONG_NONE;     /* main thread: the song last asked for */
 static volatile u16 mus_prof_lines; /* GBA: scanlines the last interrupt took */
@@ -422,6 +425,7 @@ static void mus_begin(int song)
     mus.song = (u8)song;
     mus.fading = 0;
     mus.fade = 256;
+    mus.cut_smooth = 1;
     mus.frames = 0;
     if (song <= SONG_NONE || song >= SONG_COUNT) {
         mus.song = SONG_NONE;
@@ -451,12 +455,17 @@ static void mus_frame(void)
         }
     }
     if (mus.fading) {
-        mus.fade -= 20;
-        if (mus.fade <= 0) mus_begin(mus.next);
+        mus.fade -= 16;
+        if (mus.fade <= 0) {
+            mus_begin(mus.next);
+            if (mus.song != SONG_NONE) mus.fade = 64;   /* crisp click-free fade-in */
+        }
+    } else if (mus.fade < 256) {
+        mus.fade = (s16)(mus.fade + 64 > 256 ? 256 : mus.fade + 64);
     }
-    int duck_to = sfx_fanfare ? 40 : 256;
+    int duck_to = sfx_fanfare ? 40 : sfx_cry_active ? 164 : mus_menu_duck ? 204 : 256;
     if (mus.duck > duck_to) mus.duck = (s16)(mus.duck - 36 < duck_to ? duck_to : mus.duck - 36);
-    else if (mus.duck < duck_to) mus.duck = (s16)(mus.duck + 6 > duck_to ? duck_to : mus.duck + 6);
+    else if (mus.duck < duck_to) mus.duck = (s16)(mus.duck + 8 > duck_to ? duck_to : mus.duck + 8);
 
     if (mus.song == SONG_NONE) {
         for (int i = 0; i < MUS_CHANNELS; i++) mus_voice_off(i);
@@ -520,10 +529,18 @@ static void IWRAM_CODE mus_mix(s8 *out)
     if (!any) {
         /* clear each of the two buffers once: a stale frame left in the
          * other one would be replayed every other frame as a 30 Hz buzz */
-        if (mus.silent < 2) {
+        if (mus.silent < 2 || mus.prev_sample) {
             u32 *o = (u32 *)out;
             for (int i = 0; i < MUS_MIX_LEN / 4; i++) o[i] = 0;
-            mus.silent++;
+            if (mus.prev_sample && opt.music) {
+                int p = mus.prev_sample;
+                for (int i = 0; i < 16; i++) out[i] = (s8)(p * (15 - i) / 16);
+                mus.silent = 0;
+            } else if (mus.silent < 2) {
+                mus.silent++;
+            }
+            mus.prev_sample = 0;
+            mus.cut_smooth = 0;
         }
         return;
     }
@@ -533,6 +550,13 @@ static void IWRAM_CODE mus_mix(s8 *out)
         acc[i] = 0;
         out[i] = (s8)(s > 127 ? 127 : s < -128 ? -128 : s);
     }
+    if (mus.cut_smooth) {
+        int p = mus.prev_sample;
+        for (int i = 0; i < 16; i++)
+            out[i] = (s8)((p * (16 - i) + out[i] * i) >> 4);
+        mus.cut_smooth = 0;
+    }
+    mus.prev_sample = out[MUS_MIX_LEN - 1];
 }
 
 /* ---------------- interrupt (GBA) ---------------- */
@@ -617,6 +641,12 @@ static void music_play_now(int song)
 static void music_stop(void)
 {
     music_play(SONG_NONE);
+}
+
+/* Gentle volume dip for quiet screens (Almanac, Lorebook, Naming, Start Menu). */
+MAYBE_UNUSED static void music_set_duck(int on)
+{
+    mus_menu_duck = (u8)(on != 0);
 }
 
 /* The song the game asked for last (SONG_NONE after music_stop). */

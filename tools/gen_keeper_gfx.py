@@ -2,7 +2,7 @@
 """Generate src/gfx_keepers.h: the bout portraits (keeper_cast.py).
 
     20 keeper archetypes x 5 frames (idle, breath, flair, throw, lose)
-    the same 20 walking the overworld: 16x32, 9 frames (keeper_ow.py), in
+    the same 20 walking the overworld: 16x16, 9 frames (keeper_ow.py), in
     the portraits' palette slots so a variation matches on the map
     the player: front (idle, breath, wave, cheer) and back (idle, breath,
     wind-up, throw)
@@ -91,9 +91,9 @@ def to_tiles(px):
 
 
 def to_tiles_ow(px):
-    """16x32 -> 8 tiles, 2 wide x 4 tall, row-major (the field's layout)"""
+    """16x16 -> 4 tiles, 2 wide x 2 tall, row-major (the field's layout)"""
     words = []
-    for ty in range(4):
+    for ty in range(2):
         for tx in range(2):
             for y in range(8):
                 w = 0
@@ -190,10 +190,10 @@ def write_header(keepers, front, back, walkers):
         A_('  },')
     A_('};')
     A_('')
-    A_('/* The keepers on the overworld: 16x32, 9 frames x 8 tiles (2x4, row-major), */')
+    A_('/* The keepers on the overworld: 16x16, 9 frames x 4 tiles (2x2, row-major), */')
     A_('/* ordered like char_gfx (0 down, 1-2 down walk, 3 up, 4-5 up walk, 6 left, */')
     A_('/* 7-8 left walk; right = h-flipped left). Same palette slots as above.     */')
-    A_('static const u32 keeper_ow_gfx[KEEPER_COUNT][9][8 * 8] = {')
+    A_('static const u32 keeper_ow_gfx[KEEPER_COUNT][9][4 * 8] = {')
     for a, frames in zip(C.ARCHETYPES, walkers):
         A_('  { /* %s */' % a['key'])
         for px in frames:
@@ -248,11 +248,11 @@ def previews(out, keepers, front, back, walkers):
     for a, fr in zip(C.ARCHETYPES, walkers):
         pal = A.palette(a['look'])
         ow.append((fr, pal))
-    cw, ch = 18, 34
+    cw, ch = 18, 18
     img = [[(150, 196, 140)] * (9 * cw) for _ in range(len(ow) * ch)]
     for r, (fr, pal) in enumerate(ow):
         for i, px in enumerate(fr):
-            for y in range(32):
+            for y in range(16):
                 for x in range(16):
                     if px[y][x]:
                         img[r * ch + 1 + y][i * cw + 1 + x] = pal[px[y][x]]

@@ -33,22 +33,34 @@ static void gameplay_checks(void)
     map_load(MAP_REST);
     scr_rematch_board(0);
     int board_opponent = rematch_challenger;
-    CHECK(board_opponent != NO_TRAINER && events_rematch_ready(board_opponent),
-          "rematch board offers a currently ready warden");
+    CHECK(board_opponent != NO_TRAINER && rematch_count >= 2 && rematch_count <= 4 &&
+          events_rematch_ready(board_opponent),
+          "rematch board offers a choice list of up to 4 ready wardens");
     dialog_clear();
+    rematch_answer(rematch_count);
+    CHECK(game_mode == MODE_FIELD && events_rematch_ready(board_opponent),
+          "choosing LATER on the rematch board cancels cleanly");
     rematch_answer(0);
     CHECK(game_mode == MODE_BATTLE && battle.team[0].level ==
           events_rematch_level(board_opponent, 0),
-          "board launches the upgraded team through the battle engine");
+          "board launches the chosen upgraded team through the battle engine");
     game_mode = MODE_FIELD;
     battle_end_hook = 0;
     rematch_finished(BR_LOSE);
     CHECK(events_rematch_ready(board_opponent), "losing a board rematch preserves readiness");
     scr_rematch_board(0);
     dialog_clear();
+    int second_opponent = rematch_list[1];
+    rematch_answer(1);
+    CHECK(game_mode == MODE_BATTLE && rematch_challenger == second_opponent &&
+          battle.team[0].level == events_rematch_level(second_opponent, 0),
+          "board allows picking a non-first ready warden");
+    game_mode = MODE_FIELD;
+    battle_end_hook = 0;
     rematch_finished(BR_WIN);
-    CHECK(!events_rematch_ready(board_opponent) && trainer_beaten(board_opponent),
-          "winning a board rematch consumes only its daily readiness");
+    CHECK(!events_rematch_ready(second_opponent) && events_rematch_ready(board_opponent) &&
+          trainer_beaten(second_opponent),
+          "winning a picked rematch consumes only that challenger's daily readiness");
     map_load(CARAVAN_ROUTE[events.caravan_map].map);
     bag_add(ITEM_MINT_TEA, 1);
     int sale_money = money;
@@ -130,19 +142,30 @@ static void gameplay_checks(void)
     events.active[2] = EV_TOURNEY;
     events.tourney_wins = 0;
     map_load(MAP_REST);
-    int tonics = bag[ITEM_TONIC];
+    int gtonics = bag[ITEM_GRAND_TONIC], shards = bag[ITEM_ASTRAL_SHARD], purse = money;
     tourney_answer(0);
     CHECK(game_mode == MODE_BATTLE && battle.team_count == TRAINERS[TR_LUCA].count &&
-          battle.team[0].level > TRAINERS[TR_LUCA].level[0],
-          "tourney starts a real upgraded trainer bout");
+          battle.team[0].level > TRAINERS[TR_LUCA].level[0] &&
+          battle.team[0].species == SP_GNAWLORD,
+          "tourney starts a real upgraded and evolved trainer bout");
     game_mode = MODE_FIELD;
     battle_end_hook = 0;
     tourney_end(BR_LOSE);
-    CHECK(events.tourney_wins == 0 && bag[ITEM_TONIC] == tonics,
+    CHECK(events.tourney_wins == 0 && bag[ITEM_GRAND_TONIC] == gtonics && money == purse,
           "losing a tourney bout gives no progress or prize");
     tourney_end(BR_WIN);
+    tourney_answer(0);
+    CHECK(game_mode == MODE_BATTLE && battle.team[0].species == SP_PUFFLEECE,
+          "tourney bout 2 evolves MAE's team by level");
+    game_mode = MODE_FIELD;
+    battle_end_hook = 0;
     tourney_end(BR_WIN);
-    CHECK(events.tourney_wins == 2 && bag[ITEM_TONIC] == tonics,
+    tourney_answer(0);
+    CHECK(game_mode == MODE_BATTLE && battle.team[1].species == SP_STORMHAWK,
+          "tourney bout 3 evolves IDA's team by level");
+    game_mode = MODE_FIELD;
+    battle_end_hook = 0;
+    CHECK(events.tourney_wins == 2 && bag[ITEM_GRAND_TONIC] == gtonics && money == purse,
           "tourney progress persists between the first two wins");
     CHECK(save_write_to(sram), "tourney ladder progress saves");
     new_game();
@@ -150,8 +173,10 @@ static void gameplay_checks(void)
           events.active[2] == EV_TOURNEY, "two tourney wins survive a reload");
     tourney_end(BR_WIN);
     tourney_end(BR_WIN);
-    CHECK(events.tourney_wins == 3 && bag[ITEM_TONIC] == tonics + 1,
-          "third tourney victory grants exactly one prize");
+    dialog_clear();
+    CHECK(events.tourney_wins == 3 && bag[ITEM_GRAND_TONIC] == gtonics + 2 &&
+          bag[ITEM_ASTRAL_SHARD] == shards + 1 && money == purse + 2000,
+          "third tourney victory grants level-appropriate rewards once");
     gtime.day = 17;
     gtime.minute = 21 * 60;
     events_new_day_impl();
@@ -190,7 +215,7 @@ static void gameplay_checks(void)
     SaveData legacy;
     memcpy(&legacy, sram, sizeof legacy);
     legacy.mod_size[6] = 0;
-    legacy.checksum_v7 = save_checksum(&legacy);
+    legacy.checksum = save_checksum(&legacy);
     memcpy(sram, &legacy, sizeof legacy);
     memcpy(sram + SAVE_BACKUP_OFFSET, &legacy, sizeof legacy);
     new_game();
@@ -200,7 +225,7 @@ static void gameplay_checks(void)
     CHECK(save_write_to(sram), "event module can be restored to migrated save");
     memcpy(&legacy, sram, sizeof legacy);
     legacy.mod_size[6] = 32; /* previous EventState prefix */
-    legacy.checksum_v7 = save_checksum(&legacy);
+    legacy.checksum = save_checksum(&legacy);
     memcpy(sram, &legacy, sizeof legacy);
     memcpy(sram + SAVE_BACKUP_OFFSET, &legacy, sizeof legacy);
     new_game();

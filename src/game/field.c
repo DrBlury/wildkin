@@ -178,6 +178,40 @@ static int wild_battle_slot = -1;
 static int cur_map;
 static u8 map_w, map_h, map_tileset;
 static Actor player;
+
+#define MAX_MAP_NPCS     96
+#define MAX_MAP_SATCHELS 32
+#define MAX_MAP_SIGNS    32
+#define MAX_MAP_WARPS    64
+EWRAM_BSS static u16 cur_map_npcs[MAX_MAP_NPCS];
+EWRAM_BSS static u16 cur_map_satchels[MAX_MAP_SATCHELS];
+EWRAM_BSS static u16 cur_map_signs[MAX_MAP_SIGNS];
+EWRAM_BSS static u16 cur_map_warps[MAX_MAP_WARPS];
+static u16 cur_map_npc_count, cur_map_satchel_count, cur_map_sign_count, cur_map_warp_count;
+static int cur_map_indexed = -1;
+
+static void map_indices_build(int id)
+{
+    cur_map_indexed = id;
+    cur_map_npc_count = cur_map_satchel_count = cur_map_sign_count = cur_map_warp_count = 0;
+    for (int i = 0; i < NPC_COUNT; i++)
+        if (NPCS[i].map == id && cur_map_npc_count < MAX_MAP_NPCS)
+            cur_map_npcs[cur_map_npc_count++] = (u16)i;
+    for (int i = 0; i < ITEM_BALL_COUNT; i++)
+        if (ITEM_BALLS[i].map == id && cur_map_satchel_count < MAX_MAP_SATCHELS)
+            cur_map_satchels[cur_map_satchel_count++] = (u16)i;
+    for (int i = 0; i < SIGN_COUNT; i++)
+        if (SIGNS[i].map == id && cur_map_sign_count < MAX_MAP_SIGNS)
+            cur_map_signs[cur_map_sign_count++] = (u16)i;
+    for (int i = 0; i < WARP_COUNT; i++)
+        if (WARPS[i].map == id && cur_map_warp_count < MAX_MAP_WARPS)
+            cur_map_warps[cur_map_warp_count++] = (u16)i;
+}
+
+static void map_indices_ensure(void)
+{
+    if (cur_map_indexed != cur_map) map_indices_build(cur_map);
+}
 /* Story flags, picked-up satchels and beaten wardens: bit arrays (the ids
  * come from each region's flag_ids.inc / satchels.inc / trainer_ids.inc). */
 #define FLAG_BYTES 64
@@ -315,11 +349,19 @@ static int is_overlay(u16 v)
 static u16 map_infer_ground(const MapDef *m, int x, int y)
 {
     const TilesetDef *t = &TILESETS[m->tileset];
-    for (int d = 1; d <= GROUND_SEARCH; d++) {
-        const s8 nx[4] = { 0, 0, -1, 1 }, ny[4] = { 1, -1, 0, 0 };
+    static const s8 nx[4] = { 0, 0, -1, 1 }, ny[4] = { 1, -1, 0, 0 };
+    /* Fast path: check immediate 4-neighbors before expanding radius-8 spiral. */
+    for (int k = 0; k < 4; k++) {
+        int cx = x + nx[k], cy = y + ny[k];
+        if ((unsigned)cx < (unsigned)m->w && (unsigned)cy < (unsigned)m->h) {
+            const LegendEntry *e = legend_for(t, m->rows[cy][cx]);
+            if (legend_is_ground(t, e)) return legend_pick(e, x, y);
+        }
+    }
+    for (int d = 2; d <= GROUND_SEARCH; d++) {
         for (int k = 0; k < 4; k++) {
             int cx = x + nx[k] * d, cy = y + ny[k] * d;
-            if (cx < 0 || cy < 0 || cx >= m->w || cy >= m->h) continue;
+            if ((unsigned)cx >= (unsigned)m->w || (unsigned)cy >= (unsigned)m->h) continue;
             const LegendEntry *e = legend_for(t, m->rows[cy][cx]);
             if (legend_is_ground(t, e)) return legend_pick(e, x, y);
         }
@@ -382,8 +424,18 @@ static void map_decode(int id)
     for (int i = 0; i < m->stamp_count; i++) {
         const Stamp *s = &m->stamps[i];
         for (int dy = 0; dy < s->h; dy++)
-            for (int dx = 0; dx < s->w; dx++)
-                map_cells[(s->y + dy) * m->w + s->x + dx] = (u16)(s->base + dy * s->w + dx);
+            for (int dx = 0; dx < s->w; dx++) {
+                int x = s->x + dx, y = s->y + dy, i = y * m->w + x;
+                u16 v = (u16)(s->base + dy * s->w + dx), under = map_cells[i];
+                /* an overlay stamp (a building over the map's own ground)
+                 * keeps the ground that was there */
+                if (t->mflags[v] & MTF_OVERLAY) {
+                    if (under < CELL_PATH && (t->mflags[under] & MTF_GROUND)) map_ground[i] = under;
+                    else if (!(under < CELL_PATH && (t->mflags[under] & MTF_OVERLAY)))
+                        map_ground[i] = m->ground ? m->ground[i] : map_infer_ground(m, x, y);
+                }
+                map_cells[i] = v;
+            }
     }
     map_apply_patches(m, t);
     for (int i = 0; i < m->decor_count; i++) {
@@ -495,11 +547,22 @@ static void seam_use_current(void)
     map_decor = seam_bank ? seam_decor_store : map_decor_store;
 }
 
+#define STAGED_CELL_MAX 176
+typedef struct {
+    s16 wx, wy;
+    u16 bottom[4], mid[4], top[4];
+} StagedCell;
+EWRAM_BSS static StagedCell staged_cells[STAGED_CELL_MAX];
+static int staged_cell_count;
+static int staged_cam_x, staged_cam_y;
+static u8 field_cells_staged;
+
 static void ring_invalidate(void)
 {
     for (int y = 0; y < 16; y++)
         for (int x = 0; x < 16; x++)
             ring_x[y][x] = ring_y[y][x] = -32768;
+    field_cells_staged = 0;
 }
 
 static int same_kind(int v, int x, int y)
@@ -564,6 +627,29 @@ static void blend_quads(int v, int x, int y, u16 q[4])
     }
 }
 
+/* Masses: overlay cells of one group (a forest of TREE_TOP / TREE_BOTTOM)
+ * are drawn as one canopy. Each cell takes the piece its eight neighbours
+ * select (gfx_field.h mass_pick; tools/tiles2/engine/assemble.py renders
+ * every neighbourhood). Beyond the map the out-of-bounds cell counts. */
+static int mass_same(int g, int x, int y)
+{
+    const TilesetDef *t = tset();
+    unsigned n = (x < 0 || y < 0 || x >= map_w || y >= map_h) ? t->oob : map_cells[y * map_w + x];
+    return n < t->meta_count && t->mass_of[n] == g;
+}
+
+static const u16 *mass_piece(int v, int x, int y)
+{
+    const TilesetDef *t = tset();
+    if (!t->mass_of || v >= t->meta_count || !t->mass_of[v]) return 0;
+    int g = t->mass_of[v];
+    static const s8 ndx[8] = { 0, 1, 1, 1, 0, -1, -1, -1 }, ndy[8] = { -1, -1, 0, 1, 1, 1, 0, -1 };
+    int m = 0;
+    for (int i = 0; i < 8; i++)
+        if (mass_same(g, x + ndx[i], y + ndy[i])) m |= 1 << i;
+    return t->mass_meta[t->mass_pick[g - 1][m]];
+}
+
 /* Resolve a decor entry (local tile + 1) against the kind's VRAM block. */
 static u16 decor_entry(u16 e, int kind)
 {
@@ -581,28 +667,23 @@ static u16 decor_entry(u16 e, int kind)
  * the three layers yourself. See farm.c / travel.c. */
 static int dyn_cell(int mx, int my, u16 bottom[4], u16 mid[4], u16 top[4]);
 
-static void render_cell(int mx, int my)
+static void render_cell_compute(int mx, int my, u16 bottom[4], u16 mid[4], u16 top[4])
 {
-    int wx = mx + (seam.preview ? seam.origin : seam_origin_x);
-    int rx = wx & 15, ry = my & 15;
-    if (!seam.preview) {
-        if (ring_x[ry][rx] == wx && ring_y[ry][rx] == my) return;
-        ring_x[ry][rx] = (s16)wx;
-        ring_y[ry][rx] = (s16)my;
-    }
     const TilesetDef *t = tset();
-    u16 bottom[4], top[4], mid[4] = { 0, 0, 0, 0 };
     int v = map_cell(mx, my);
+    mid[0] = mid[1] = mid[2] = mid[3] = 0;
     if (v == CELL_PATH || v == CELL_WATER) {
         autotile_quads(v, mx, my, bottom);
         for (int i = 0; i < 4; i++) top[i] = 0;
     } else if (t->mflags[v] & MTF_OVERLAY) {
         /* a tree: ground beneath on BG0, trunk on BG2, crown on BG3 */
         int g = map_ground_at(mx, my);
+        const u16 *mp = mass_piece(v, mx, my);
+        int above = (t->meta_top[v][0] | t->meta_top[v][1] | t->meta_top[v][2] | t->meta_top[v][3]) != 0;
         for (int i = 0; i < 4; i++) {
             bottom[i] = t->meta_bottom[g][i];
-            mid[i] = t->meta_bottom[v][i];
-            top[i] = t->meta_top[v][i];
+            mid[i] = mp ? (above ? 0 : mp[i]) : t->meta_bottom[v][i];
+            top[i] = mp ? (above ? mp[i] : 0) : t->meta_top[v][i];
         }
         blend_quads(g, mx, my, bottom);
     } else {
@@ -638,6 +719,19 @@ static void render_cell(int mx, int my)
         mid[i] = field_tile_entry(mid[i]);
         top[i] = field_tile_entry(top[i]);
     }
+}
+
+static void render_cell(int mx, int my)
+{
+    int wx = mx + (seam.preview ? seam.origin : seam_origin_x);
+    int rx = wx & 15, ry = my & 15;
+    if (!seam.preview) {
+        if (ring_x[ry][rx] == wx && ring_y[ry][rx] == my) return;
+        ring_x[ry][rx] = (s16)wx;
+        ring_y[ry][rx] = (s16)my;
+    }
+    u16 bottom[4], mid[4], top[4];
+    render_cell_compute(mx, my, bottom, mid, top);
     if (seam.preview) {
         /* A newly prepared neighbour replaces any cached boundary filler. */
         if (ring_x[ry][rx] == wx && ring_y[ry][rx] == my) ring_x[ry][rx] = -32768;
@@ -664,6 +758,7 @@ static void render_cell(int mx, int my)
 __attribute__((unused)) static void field_redraw_cell(int mx, int my)
 {
     ring_x[my & 15][(mx + seam_origin_x) & 15] = -32768;
+    field_cells_staged = 0;
 }
 
 static int floor_div16(int v)
@@ -671,7 +766,44 @@ static int floor_div16(int v)
     return v >= 0 ? v >> 4 : -((15 - v) >> 4);
 }
 
-/* Write any newly visible cells; called in vblank. */
+/* Stage newly dirty viewport cells during VDraw so present() flushes fast in VBlank. */
+static void field_stage_view(void)
+{
+    int x0 = floor_div16(cam_x), y0 = floor_div16(cam_y);
+    staged_cell_count = 0;
+    field_staging_active = 1;
+    for (int my = y0; my <= y0 + 10; my++)
+        for (int wx = x0; wx <= x0 + 15; wx++) {
+            int rx = wx & 15, ry = my & 15;
+            if (ring_x[ry][rx] == wx && ring_y[ry][rx] == my) continue;
+            if (staged_cell_count >= STAGED_CELL_MAX) {
+                field_staging_active = 0;
+                staged_cell_count = 0;
+                field_cells_staged = 0;
+                return;
+            }
+            StagedCell *c = &staged_cells[staged_cell_count++];
+            c->wx = (s16)wx;
+            c->wy = (s16)my;
+            if (wx >= seam_origin_x && wx < seam_origin_x + map_w) {
+                render_cell_compute(wx - seam_origin_x, my, c->bottom, c->mid, c->top);
+            } else if (seam.ready && seam.x[ry][rx] == wx && seam.y[ry][rx] == my) {
+                for (int i = 0; i < 4; i++) {
+                    c->bottom[i] = seam.bottom[ry][rx][i];
+                    c->mid[i] = seam.mid[ry][rx][i];
+                    c->top[i] = seam.top[ry][rx][i];
+                }
+            } else {
+                render_cell_compute(wx - seam_origin_x, my, c->bottom, c->mid, c->top);
+            }
+        }
+    field_staging_active = 0;
+    staged_cam_x = cam_x;
+    staged_cam_y = cam_y;
+    field_cells_staged = 1;
+}
+
+/* Write any newly visible cells; called in vblank (or directly by unit tests). */
 static void travel_dark_present(void);
 
 static void field_render_view(void)
@@ -702,6 +834,28 @@ static void field_render_view(void)
             break; /* stage a single decor block per vblank */
         }
     }
+    field_tiles_flush();
+    if (field_cells_staged && staged_cam_x == cam_x && staged_cam_y == cam_y) {
+        u16 *b = VRAM_MAP(SB_FIELD_BOTTOM), *m = VRAM_MAP(SB_PANEL), *tp = VRAM_MAP(SB_FIELD_TOP);
+        static const u8 off[4] = { 0, 1, 32, 33 };
+        for (int i = 0; i < staged_cell_count; i++) {
+            const StagedCell *c = &staged_cells[i];
+            int rx = c->wx & 15, ry = c->wy & 15;
+            int idx = ry * 64 + rx * 2;
+            for (int q = 0; q < 4; q++) {
+                b[idx + off[q]] = c->bottom[q];
+                m[idx + off[q]] = c->mid[q];
+                tp[idx + off[q]] = c->top[q];
+            }
+            ring_x[ry][rx] = c->wx;
+            ring_y[ry][rx] = c->wy;
+        }
+        field_cells_staged = 0;
+        staged_cell_count = 0;
+        return;
+    }
+    field_cells_staged = 0;
+    staged_cell_count = 0;
     int x0 = floor_div16(cam_x), y0 = floor_div16(cam_y);
     for (int my = y0; my <= y0 + 10; my++)
         for (int wx = x0; wx <= x0 + 15; wx++) {
@@ -777,20 +931,287 @@ static int edge_palette_compatible(int source, int dest)
 }
 static u16 grim_ash_tint(u16 c);
 static void grim_draw_ash(void);
+static void field_sprite_cache_invalidate(void);
+
+/* Verified water-exclusive and hearth/lantern-exclusive palette FX slots. */
+EWRAM_BSS static u16 base_bg_palette[128];
+EWRAM_BSS static u16 pal_seen_t[FIELD_TILE_IDS];
+static u8 water_pal_bank, water_pal_count, water_pal_idx[4];
+static u8 hearth_pal_count, hearth_pal_bank[4], hearth_pal_idx[4];
+static int pal_fx_map = -1, pal_fx_tileset = -1;
+
+static void pal_mark_entry_cached(const u32 *tiles_base, int tile_limit, u16 e, u16 mask[8], int cache_shift)
+{
+    if (!e) return;
+    int tid = e & 1023, bank = (e >> 12) & 7;
+    if (tid >= tile_limit) return;
+    if (cache_shift >= 0) {
+        u16 bit = (u16)(1u << (bank + cache_shift));
+        if (pal_seen_t[tid] & bit) return;
+        pal_seen_t[tid] |= bit;
+    }
+    const u32 *tp = tiles_base + tid * 8;
+    u16 m = 0;
+    for (int r = 0; r < 8; r++) {
+        u32 w = tp[r];
+        while (w) {
+            int c = (int)(w & 15u);
+            if (c) m |= (u16)(1u << c);
+            w >>= 4;
+        }
+    }
+    mask[bank] |= m;
+}
+
+static int dk_is_water_fx(int k)
+{
+    return k == DK_FOUNTAIN || k == DK_WATER_TROUGH ||
+           k == DK_WILD_WATERFALL || k == DK_WILD_RIVER_FOAM;
+}
+
+static int dk_is_primary_fire(int k)
+{
+    return k == DK_FIREPLACE || k == DK_HEAL_MACHINE || k == DK_BRICK_OVEN ||
+           k == DK_OLD_HEARTH || k == DK_CAMPFIRE || k == DK_BRAZIER ||
+           k == DK_FURNACE || k == DK_LANTERN_POST || k == DK_LANTERN_RACK ||
+           k == DK_STONE_LANTERN || k == DK_GR_LANTERN || k == DK_MOON_LANTERN;
+}
+
+static int dk_is_warm_shared(int k)
+{
+    return k == DK_STOVE || k == DK_FLOOR_LAMP || k == DK_COOKTOP ||
+           k == DK_CAULDRON || k == DK_RESONANCE_COIL || k == DK_DYNAMO;
+}
+
+static void field_detect_pal_fx(void)
+{
+    const TilesetDef *t = tset();
+    const MapDef *m = &MAPS[cur_map];
+    u16 used_water[8] = { 0 }, used_other[8] = { 0 };
+    u16 used_fire[8] = { 0 }, used_nonfire[8] = { 0 };
+    pal_fx_map = cur_map;
+    pal_fx_tileset = map_tileset;
+    water_pal_bank = water_pal_count = 0;
+    hearth_pal_count = 0;
+    fill32(pal_seen_t, 0, FIELD_TILE_IDS / 2);
+
+    if (t->water_q) {
+        for (int q = 0; q < 4; q++)
+            pal_mark_entry_cached(t->tiles, t->tile_count, t->water_q[q][0], used_water, -1);
+    }
+    for (int mi = 0; mi < t->meta_count; mi++) {
+        int is_w = (t->attr[mi] & A_WATER) != 0;
+        for (int q = 0; q < 4; q++) {
+            u16 eb = t->meta_bottom[mi][q], et = t->meta_top[mi][q];
+            if (is_w) {
+                pal_mark_entry_cached(t->tiles, t->tile_count, eb, used_water, -1);
+                pal_mark_entry_cached(t->tiles, t->tile_count, et, used_water, -1);
+            } else {
+                pal_mark_entry_cached(t->tiles, t->tile_count, eb, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, et, used_other, 0);
+            }
+            pal_mark_entry_cached(t->tiles, t->tile_count, eb, used_nonfire, 8);
+            pal_mark_entry_cached(t->tiles, t->tile_count, et, used_nonfire, 8);
+        }
+    }
+    if (t->path_q) {
+        for (int q = 0; q < 4; q++)
+            for (int v = 0; v < 5; v++) {
+                u16 e = t->path_q[q][v];
+                pal_mark_entry_cached(t->tiles, t->tile_count, e, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, e, used_nonfire, 8);
+            }
+    }
+    if (t->blend_of && t->blend_q) {
+        int max_b = 0;
+        for (int mi = 0; mi < t->meta_count; mi++)
+            if (t->blend_of[mi] > max_b) max_b = t->blend_of[mi];
+        for (int b = 0; b < max_b; b++)
+            for (int e = 0; e < 2; e++)
+                for (int q = 0; q < 4; q++)
+                    for (int v = 1; v < 5; v++) {
+                        u16 qe = t->blend_q[b][e][q][v];
+                        pal_mark_entry_cached(t->tiles, t->tile_count, qe, used_other, 0);
+                        pal_mark_entry_cached(t->tiles, t->tile_count, qe, used_nonfire, 8);
+                    }
+    }
+    if (t->mass_of && t->mass_pick && t->mass_meta) {
+        int max_g = 0, max_p = -1;
+        for (int mi = 0; mi < t->meta_count; mi++)
+            if (t->mass_of[mi] > max_g) max_g = t->mass_of[mi];
+        for (int g = 0; g < max_g; g++)
+            for (int mask = 0; mask < 256; mask++) {
+                int p = t->mass_pick[g][mask];
+                if (p > max_p) max_p = p;
+            }
+        for (int p = 0; p <= max_p; p++)
+            for (int q = 0; q < 4; q++) {
+                u16 qe = t->mass_meta[p][q];
+                pal_mark_entry_cached(t->tiles, t->tile_count, qe, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, qe, used_nonfire, 8);
+            }
+    }
+    if (t->elev) {
+        const ElevArt *ea = t->elev;
+        for (int i = 0; i < 4; i++) {
+            for (int j = 0; j < 4; j++) {
+                u16 a = ea->face[i][j], b = ea->stairs[i][j], c = ea->deck_h[i][j], d = ea->deck_v[i][j];
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, b, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, c, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, d, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_nonfire, 8);
+                pal_mark_entry_cached(t->tiles, t->tile_count, b, used_nonfire, 8);
+                pal_mark_entry_cached(t->tiles, t->tile_count, c, used_nonfire, 8);
+                pal_mark_entry_cached(t->tiles, t->tile_count, d, used_nonfire, 8);
+            }
+            for (int j = 0; j < 5; j++) {
+                u16 a = ea->rim[i][j];
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_nonfire, 8);
+            }
+            for (int j = 0; j < 2; j++) {
+                u16 a = ea->ledge[i][j];
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_other, 0);
+                pal_mark_entry_cached(t->tiles, t->tile_count, a, used_nonfire, 8);
+            }
+            pal_mark_entry_cached(t->tiles, t->tile_count, ea->shadow[i], used_other, 0);
+            pal_mark_entry_cached(t->tiles, t->tile_count, ea->mouth[i], used_other, 0);
+            pal_mark_entry_cached(t->tiles, t->tile_count, ea->shadow[i], used_nonfire, 8);
+            pal_mark_entry_cached(t->tiles, t->tile_count, ea->mouth[i], used_nonfire, 8);
+        }
+    }
+    u32 seen_dk[10] = { 0 };
+    int has_primary_fire = 0;
+    for (int i = 0; i < m->decor_count; i++) {
+        int k = m->decor[i].kind;
+        if (k < 0 || k >= DK_COUNT) continue;
+        if ((seen_dk[k >> 5] >> (k & 31)) & 1u) continue;
+        seen_dk[k >> 5] |= 1u << (k & 31);
+        const DecorDef *d = &DECOR_DEFS[map_tileset][k];
+        if (!d->w || !d->tile_count) continue;
+        int wskip = dk_is_water_fx(k);
+        int pf = dk_is_primary_fire(k);
+        int ws = dk_is_warm_shared(k);
+        if (pf) has_primary_fire = 1;
+        for (int f = 0; f < d->frames; f++) {
+            const u32 *dt = decor_tiles + (d->tile_first + f * d->tile_count) * 8;
+            for (int sub = 0; sub < d->w * d->h; sub++) {
+                for (int q = 0; q < 4; q++) {
+                    u16 e = decor_meta[d->meta_first + sub][q];
+                    if (!e) continue;
+                    int local = (e & 1023) - 1;
+                    if ((unsigned)local >= d->tile_count) continue;
+                    u16 de = (u16)((e & 0xF000) | local);
+                    if (!wskip) pal_mark_entry_cached(dt, d->tile_count, de, used_other, -1);
+                    if (pf) pal_mark_entry_cached(dt, d->tile_count, de, used_fire, -1);
+                    else if (!ws) pal_mark_entry_cached(dt, d->tile_count, de, used_nonfire, -1);
+                }
+            }
+        }
+    }
+
+    int best_b = -1, best_cnt = 1;
+    for (int b = 0; b < 8; b++) {
+        u16 ex = (u16)(used_water[b] & ~used_other[b] & ~1u);
+        int cnt = 0;
+        for (int c = 1; c < 16; c++)
+            if ((ex >> c) & 1) cnt++;
+        if (cnt > best_cnt) {
+            best_cnt = cnt;
+            best_b = b;
+        }
+    }
+    if (best_b >= 0) {
+        u16 ex = (u16)(used_water[best_b] & ~used_other[best_b] & ~1u);
+        u8 idxs[15];
+        int lums[15], n = 0;
+        for (int c = 1; c < 16; c++) {
+            if (!((ex >> c) & 1)) continue;
+            u16 rgb = t->palettes[best_b][c];
+            int r = rgb & 31, g = (rgb >> 5) & 31, bl = (rgb >> 10) & 31;
+            idxs[n] = (u8)c;
+            lums[n] = r * 3 + g * 6 + bl;
+            n++;
+        }
+        for (int i = 1; i < n; i++)
+            for (int j = i; j > 0 && lums[j] < lums[j - 1]; j--) {
+                int tl = lums[j]; lums[j] = lums[j - 1]; lums[j - 1] = tl;
+                u8 ti = idxs[j]; idxs[j] = idxs[j - 1]; idxs[j - 1] = ti;
+            }
+        water_pal_bank = (u8)best_b;
+        int start = n > 4 ? n - 4 : 0;
+        for (int i = start; i < n && water_pal_count < 4; i++)
+            water_pal_idx[water_pal_count++] = idxs[i];
+    }
+
+    if (has_primary_fire) {
+        for (int b = 0; b < 8 && hearth_pal_count < 4; b++) {
+            u16 ex = (u16)(used_fire[b] & ~used_nonfire[b] & ~1u);
+            for (int c = 1; c < 16 && hearth_pal_count < 4; c++) {
+                if (!((ex >> c) & 1)) continue;
+                u16 rgb = t->palettes[b][c];
+                int r = rgb & 31, g = (rgb >> 5) & 31, bl = (rgb >> 10) & 31;
+                if (r >= 20 && r >= g && g > bl && r - bl >= 8) {
+                    hearth_pal_bank[hearth_pal_count] = (u8)b;
+                    hearth_pal_idx[hearth_pal_count] = (u8)c;
+                    hearth_pal_count++;
+                }
+            }
+        }
+    }
+}
+
+static void field_apply_pal_fx(void)
+{
+    if (water_pal_count >= 2) {
+        static const s8 W_HI[4] = { 0, 1, 2, 1 };
+        static const s8 W_MID[4] = { 0, 0, 1, 0 };
+        int ph = (field_anim_frame >> 4) & 3;
+        int base_off = water_pal_bank * 16;
+        int i_hi = base_off + water_pal_idx[water_pal_count - 1];
+        int i_mid = base_off + water_pal_idx[water_pal_count - 2];
+        u16 ch = base_bg_palette[i_hi];
+        int rh = ch & 31, gh = (ch >> 5) & 31, bh = (ch >> 10) & 31;
+        int dh = W_HI[ph];
+        bg_palette[i_hi] = RGB15(clampi(rh + dh, 0, 31), clampi(gh + dh, 0, 31), clampi(bh + dh, 0, 31));
+        u16 cm = base_bg_palette[i_mid];
+        int rm = cm & 31, gm = (cm >> 5) & 31, bm = (cm >> 10) & 31;
+        int dm = W_MID[ph];
+        bg_palette[i_mid] = RGB15(clampi(rm + dm, 0, 31), clampi(gm + dm, 0, 31), clampi(bm + dm, 0, 31));
+    }
+    if (hearth_pal_count > 0) {
+        static const s8 H_PULSE[8] = { 0, 1, 2, 2, 1, 0, -1, -1 };
+        int ph = (field_anim_frame >> 3) & 7;
+        int d = H_PULSE[ph];
+        for (int k = 0; k < hearth_pal_count; k++) {
+            int idx = hearth_pal_bank[k] * 16 + hearth_pal_idx[k];
+            u16 c = base_bg_palette[idx];
+            int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+            bg_palette[idx] = RGB15(clampi(r + d, 0, 31), clampi(g + d / 2, 0, 31), b);
+        }
+    }
+}
 
 static void field_load_palettes(void)
 {
+    if (pal_fx_map != cur_map || pal_fx_tileset != map_tileset) field_detect_pal_fx();
     const u16 (*pal)[16] = tset()->palettes;
     int storm = storm_active(), ash = grim_ash_active(cur_map);
     for (int b = 0; b < 8; b++)
         for (int i = 0; i < 16; i++) {
             u16 c = storm ? storm_tint(pal[b][i]) : pal[b][i];
             if (ash) c = grim_ash_tint(c);
-            bg_palette[b * 16 + i] = field_tint(c);
+            c = field_tint(c);
+            base_bg_palette[b * 16 + i] = c;
+            bg_palette[b * 16 + i] = c;
         }
     u16 bd = tset()->backdrop;
     if (ash) bd = grim_ash_tint(bd);
-    bg_palette[0] = field_tint(storm ? storm_tint(bd) : bd);
+    bd = field_tint(storm ? storm_tint(bd) : bd);
+    base_bg_palette[0] = bd;
+    bg_palette[0] = bd;
+    field_apply_pal_fx();
 }
 
 static void travel_load_gfx(void);
@@ -806,6 +1227,8 @@ static int grass_npc_slots(void);
 static void field_load_tileset(void)
 {
     field_tiles_reset();
+    field_sprite_cache_invalidate();
+    field_detect_pal_fx();
     const MapDef *m = &MAPS[cur_map];
     for (int i = 0; i < m->decor_count; i++)
         field_tiles_load_decor(m->decor[i].kind);
@@ -962,6 +1385,7 @@ static void field_animate_tiles(void)
                (unsigned)d->tile_count * 8);
     }
     grass_present();
+    if ((field_anim_frame & 7) == 0) field_apply_pal_fx();
 }
 
 static void travel_dark_off(void);
@@ -1010,26 +1434,82 @@ static int npc_should_show(int i)
     return !npc_warped[i] && npc_condition(&NPCS[i]);
 }
 
+static int npc_at_lv(int x, int y, int level);
+static int npc_kin_at_lv(int x, int y, int level);
+static int cell_walkable_lv(int x, int y, int level, int top);
+static int sign_at(int x, int y);
+static int warp_at(int map, int x, int y);
+static int follower_active(void);
+
 static void npcs_refresh(void)
 {
-    for (int i = 0; i < NPC_COUNT; i++) {
+    map_indices_ensure();
+    u8 newly_vis[MAX_MAP_NPCS];
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
         int visible = npc_should_show(i);
-        if (!visible) npc_kin[i].shown = 0;
-        if (visible && !npc_visible[i] && NPCS[i].kin != NO_KIN) {
-            const Actor *a = &npc_state[i];
-            int bx = a->x + DIR_DX[DIR_BACK[a->facing]];
-            int by = a->y + DIR_DY[DIR_BACK[a->facing]];
-            if (a->facing == DIR_DOWN || a->facing == DIR_UP) { bx = a->x + 1; by = a->y; }
-            kin_place(&npc_kin[i], NPCS[i].kin, 0, bx, by, a->facing);
-            npc_kin[i].a.level = (u8)elev_level_at(bx, by, a->level, a->facing);
-        }
+        newly_vis[idx] = (u8)(visible && !npc_visible[i]);
         npc_visible[i] = (u8)visible;
+        if (!visible) npc_kin[i].shown = 0;
+    }
+    int px0 = player.x, py0 = player.y;
+    int px1 = player.moving ? player.x - DIR_DX[player.facing] : px0;
+    int py1 = player.moving ? player.y - DIR_DY[player.facing] : py0;
+    int has_fol = follower_active();
+    int fx0 = has_fol ? follower.a.x : -1, fy0 = has_fol ? follower.a.y : -1;
+    int fx1 = (has_fol && follower.a.moving) ? follower.a.x - DIR_DX[follower.a.facing] : fx0;
+    int fy1 = (has_fol && follower.a.moving) ? follower.a.y - DIR_DY[follower.a.facing] : fy0;
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
+        if (!newly_vis[idx] || NPCS[i].kin == NO_KIN) continue;
+        const Actor *a = &npc_state[i];
+        int dirs[4];
+        if (a->facing == DIR_DOWN || a->facing == DIR_UP) {
+            dirs[0] = DIR_RIGHT;
+            dirs[1] = DIR_BACK[a->facing];
+            dirs[2] = DIR_LEFT;
+        } else {
+            dirs[0] = DIR_BACK[a->facing];
+            dirs[1] = DIR_DOWN;
+            dirs[2] = DIR_UP;
+        }
+        dirs[3] = a->facing;
+        int placed = 0;
+        for (int d = 0; d < 4; d++) {
+            int dir = dirs[d];
+            int dup = 0;
+            for (int p = 0; p < d; p++)
+                if (dirs[p] == dir) { dup = 1; break; }
+            if (dup) continue;
+            int bx = a->x + DIR_DX[dir], by = a->y + DIR_DY[dir];
+            int nl, ek = elev_enter(a->x, a->y, a->level, dir, &nl);
+            if (ek == ELEV_BLOCK || nl != a->level) continue;
+            if (!cell_walkable_lv(bx, by, nl, ek == ELEV_TOP)) continue;
+            if (ek != ELEV_TOP && (cell_attr(bx, by) & (A_WATER | A_DOOR | A_EXIT | A_COUNTER | A_ICE | A_CURRENT)))
+                continue;
+            if (elev_is_stairs(bx, by)) continue;
+            if (sign_at(bx, by) >= 0 || warp_at(cur_map, bx, by) >= 0) continue;
+            if (npc_at_lv(bx, by, nl) >= 0 || npc_kin_at_lv(bx, by, nl) >= 0) continue;
+            if (nl == player.level && ((bx == px0 && by == py0) || (bx == px1 && by == py1)))
+                continue;
+            if (has_fol && nl == follower.a.level &&
+                ((bx == fx0 && by == fy0) || (bx == fx1 && by == fy1)))
+                continue;
+            kin_place(&npc_kin[i], NPCS[i].kin, 0, bx, by, a->facing);
+            npc_kin[i].a.level = (u8)nl;
+            placed = 1;
+            break;
+        }
+        if (!placed) npc_kin[i].shown = 0;
     }
 }
 
 static void npcs_reset(void)
 {
     for (int i = 0; i < NPC_COUNT; i++) {
+        npc_visible[i] = 0;
+        npc_warped[i] = 0;
+        npc_kin[i].shown = 0;
         Actor *a = &npc_state[i];
         a->x = NPCS[i].x;
         a->y = NPCS[i].y;
@@ -1039,10 +1519,7 @@ static void npcs_reset(void)
         a->anim = 0;
         a->hop = 0;
         a->timer = (u16)(60 + rng_range(90));
-        a->level = NPCS[i].map == cur_map ? (u8)elev_level_at(a->x, a->y, -1, a->facing) : 0;
-        npc_visible[i] = 0;
-        npc_warped[i] = 0;
-        npc_kin[i].shown = 0;
+        a->level = (NPCS[i].map == cur_map) ? (u8)elev_level_at(a->x, a->y, -1, a->facing) : 0;
     }
     npcs_refresh();
 }
@@ -1058,6 +1535,7 @@ static void farm_map_loaded(void);
 
 static void ring_invalidate(void);
 static void travel_patch_elevation_refresh(void);
+static void field_puff_clear(void);
 
 static void map_load(int id)
 {
@@ -1065,6 +1543,10 @@ static void map_load(int id)
     map_w = MAPS[id].w;
     map_h = MAPS[id].h;
     map_tileset = MAPS[id].tileset;
+    pal_fx_map = -1;
+    field_puff_clear();
+    field_sprite_cache_invalidate();
+    map_indices_build(id);
     map_decode(id);
     npcs_reset();
     wild_clear();
@@ -1089,7 +1571,9 @@ static void field_events_refresh(void)
 
 static int npc_at(int x, int y)
 {
-    for (int i = 0; i < NPC_COUNT; i++) {
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
         if (!npc_visible[i]) continue;
         const Actor *a = &npc_state[i];
         if (a->x == x && a->y == y) return i;
@@ -1100,11 +1584,32 @@ static int npc_at(int x, int y)
     return -1;
 }
 
+static int npc_kin_at_lv(int x, int y, int level)
+{
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
+        if (!npc_kin[i].shown) continue;
+        const Actor *a = &npc_kin[i].a;
+        if (!elev_same_level(x, y, a->level, level)) continue;
+        if (a->x == x && a->y == y) return i;
+        if (a->moving && a->x - DIR_DX[a->facing] == x && a->y - DIR_DY[a->facing] == y)
+            return i;
+    }
+    return -1;
+}
+
 static int npc_kin_at(int x, int y)
 {
-    for (int i = 0; i < NPC_COUNT; i++)
-        if (NPCS[i].map == cur_map && npc_kin[i].shown && npc_kin[i].a.x == x && npc_kin[i].a.y == y)
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
+        if (!npc_kin[i].shown) continue;
+        const Actor *a = &npc_kin[i].a;
+        if (a->x == x && a->y == y) return i;
+        if (a->moving && a->x - DIR_DX[a->facing] == x && a->y - DIR_DY[a->facing] == y)
             return i;
+    }
     return -1;
 }
 
@@ -1117,22 +1622,35 @@ static int wild_at(int x, int y)
 
 static int item_ball_at(int x, int y)
 {
-    for (int i = 0; i < ITEM_BALL_COUNT; i++)
-        if (ITEM_BALLS[i].map == cur_map && ITEM_BALLS[i].x == x &&
-            ITEM_BALLS[i].y == y && !item_taken(i))
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_satchel_count; idx++) {
+        int i = cur_map_satchels[idx];
+        if (ITEM_BALLS[i].x == x && ITEM_BALLS[i].y == y && !item_taken(i))
             return i;
+    }
     return -1;
 }
 
 static int sign_at(int x, int y)
 {
-    for (int i = 0; i < SIGN_COUNT; i++)
-        if (SIGNS[i].map == cur_map && SIGNS[i].x == x && SIGNS[i].y == y) return i;
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_sign_count; idx++) {
+        int i = cur_map_signs[idx];
+        if (SIGNS[i].x == x && SIGNS[i].y == y) return i;
+    }
     return -1;
 }
 
 static int warp_at(int map, int x, int y)
 {
+    if (map == cur_map) {
+        map_indices_ensure();
+        for (int idx = 0; idx < cur_map_warp_count; idx++) {
+            int i = cur_map_warps[idx];
+            if (WARPS[i].x == x && WARPS[i].y == y) return i;
+        }
+        return -1;
+    }
     for (int i = 0; i < WARP_COUNT; i++)
         if (WARPS[i].map == map && WARPS[i].x == x && WARPS[i].y == y) return i;
     return -1;
@@ -1157,10 +1675,12 @@ static int cell_walkable(int x, int y)
  * Only people and kin on the same level are in the way. */
 static int npc_at_lv(int x, int y, int level)
 {
-    for (int i = 0; i < NPC_COUNT; i++) {
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
         if (!npc_visible[i]) continue;
         const Actor *a = &npc_state[i];
-        if (a->level != level) continue;
+        if (!elev_same_level(x, y, a->level, level)) continue;
         if (a->x == x && a->y == y) return i;
         if (a->moving && a->x - DIR_DX[a->facing] == x && a->y - DIR_DY[a->facing] == y) return i;
     }
@@ -1170,7 +1690,7 @@ static int npc_at_lv(int x, int y, int level)
 static int wild_at_lv(int x, int y, int level)
 {
     int w = wild_at(x, y);
-    return w >= 0 && wild[w].k.a.level == level ? w : -1;
+    return w >= 0 && elev_same_level(x, y, wild[w].k.a.level, level) ? w : -1;
 }
 
 static int travel_top_solid(int x, int y, int level);
@@ -1181,8 +1701,7 @@ static int cell_walkable_lv(int x, int y, int level, int top)
     if (!top && (cell_attr(x, y) & (A_SOLID | A_LEDGE))) return 0;
     if (top && travel_top_solid(x, y, level)) return 0;   /* a boulder up on the deck */
     if (npc_at_lv(x, y, level) >= 0) return 0;
-    int k = npc_kin_at(x, y);
-    if (k >= 0 && npc_kin[k].a.level == level) return 0;
+    if (npc_kin_at_lv(x, y, level) >= 0) return 0;
     if (wild_at_lv(x, y, level) >= 0) return 0;
     if (!top && item_ball_at(x, y) >= 0) return 0;
     return 1;
@@ -1225,11 +1744,143 @@ static int actor_lift(const Actor *a)
     return (t * (16 - t)) / 8;
 }
 
-#define OT_EMOTE 64                     /* EMOTE_COUNT x 4 tiles (NPC slots 7+ unused) */
+#define OT_EMOTE    64                  /* EMOTE_COUNT x 4 tiles */
+#define OT_FIELD_FX 604                 /* 8 field FX tiles (604..611) */
 #define OT_OWKIN(i) (768 + (i) * 16)    /* 16 overworld kin slots */
 #define OBANK_EMOTE 15
 #define KIN_BANK_FIRST 9
 #define KIN_BANK_COUNT 6
+#define FIELD_NPC_MAX 16
+#define PERSON_Y_OFF 2                  /* 16x16 person lift over ground shadow */
+
+enum {
+    FFX_SPLASH0, FFX_SPLASH1, FFX_DUST0, FFX_DUST1,
+    FFX_LEAF, FFX_SNOW_PUFF, FFX_FIREFLY0, FFX_FIREFLY1, FFX_COUNT
+};
+
+typedef char FieldNpcTilesFit[
+    (OT_PLAYER + 4 <= 4 && 4 + 15 * 4 <= OT_EMOTE &&
+     OT_FIELD_FX >= 604 && OT_FIELD_FX + FFX_COUNT <= 612 &&
+     612 + 4 <= 640) ? 1 : -1
+];
+
+static int field_npc_tile(int slot)
+{
+    if (slot < 15) return 4 + slot * 4;
+    return 612;
+}
+
+MAYBE_UNUSED static int field_is_npc_tile(int tile)
+{
+    return (tile >= 4 && tile < OT_EMOTE && ((tile - 4) & 3) == 0) || tile == 612;
+}
+
+/* 8x8 pixel-art field FX tiles using OBANK_EMOTE colours 1..6:
+ * 1 dark, 2 white, 3 warm red, 4 amber/gold, 5 slate, 6 icy pale blue. */
+static const char *const FIELD_FX_ART[FFX_COUNT][8] = {
+    /* FFX_SPLASH0 */
+    { "........", "........", "........", "...2....", "..6.6...", ".6.2.6..", "..656...", "........" },
+    /* FFX_SPLASH1 */
+    { "........", "........", "........", "........", "..6..6..", ".6....6.", "..5665..", "........" },
+    /* FFX_DUST0 */
+    { "........", "........", "..22....", ".2225...", ".2555...", "..55....", "........", "........" },
+    /* FFX_DUST1 */
+    { "........", "........", "........", "...52...", "..5..5..", "........", "........", "........" },
+    /* FFX_LEAF */
+    { "........", "....43..", "...443..", "..433...", ".33.....", ".3......", "........", "........" },
+    /* FFX_SNOW_PUFF */
+    { "........", "...6....", "..626...", ".62226..", "..626...", "...6....", "........", "........" },
+    /* FFX_FIREFLY0 */
+    { "........", "........", "...4....", "..434...", "...4....", "........", "........", "........" },
+    /* FFX_FIREFLY1 */
+    { "........", "...4....", "..424...", ".42224..", "..424...", "...4....", "........", "........" },
+};
+
+static void field_fx_load_tiles(void)
+{
+    for (int t = 0; t < FFX_COUNT; t++) {
+        u32 rows[8];
+        for (int y = 0; y < 8; y++) {
+            u32 r = 0;
+            for (int x = 0; x < 8; x++) {
+                char ch = FIELD_FX_ART[t][y][x];
+                if (ch >= '1' && ch <= '6') r |= (u32)(ch - '0') << (x * 4);
+            }
+            rows[y] = r;
+        }
+        copy32(VRAM_OBJ_TILES + (OT_FIELD_FX + t) * 8, rows, 8);
+    }
+}
+
+#define FIELD_PUFF_MAX 6
+typedef struct { s16 x, y; s8 vx, vy; u8 life, kind, prio; } FieldPuff;
+static FieldPuff field_puffs[FIELD_PUFF_MAX];
+
+static void field_puff_clear(void)
+{
+    for (int i = 0; i < FIELD_PUFF_MAX; i++) field_puffs[i].life = 0;
+}
+
+static int time_snowing_here(void);
+static int time_ash_or_snow_here(void);
+static int travel_biking_now(void);
+
+static void field_puff_emit(const Actor *a, int landing)
+{
+    int count = landing ? 2 : 1;
+    int kind = FFX_DUST0;
+    if (time_snowing_here()) kind = FFX_SNOW_PUFF;
+    else if (time_raining_here() || storm_active()) kind = FFX_SPLASH0;
+    else if (cell_attr(a->x, a->y) & A_GRASS) kind = FFX_LEAF;
+
+    for (int c = 0; c < count; c++) {
+        int slot = -1;
+        for (int i = 0; i < FIELD_PUFF_MAX; i++)
+            if (!field_puffs[i].life) { slot = i; break; }
+        if (slot < 0) return;
+        FieldPuff *p = &field_puffs[slot];
+        p->x = (s16)(a->x * 16 + a->ox + 4 + (c ? 4 : 0) - DIR_DX[a->facing] * 3);
+        p->y = (s16)(a->y * 16 + a->oy + 10);
+        p->vx = (s8)(landing ? (c ? 1 : -1) : -DIR_DX[a->facing]);
+        p->vy = (s8)(landing ? -1 : (kind == FFX_LEAF ? -1 : 0));
+        p->life = (u8)(landing ? 14 : 12);
+        p->kind = (u8)kind;
+        p->prio = (u8)elev_obj_prio(a);
+    }
+}
+
+static void field_puff_update(void)
+{
+    for (int i = 0; i < FIELD_PUFF_MAX; i++) {
+        FieldPuff *p = &field_puffs[i];
+        if (!p->life) continue;
+        p->life--;
+        if (p->life & 1) {
+            p->x = (s16)(p->x + p->vx);
+            p->y = (s16)(p->y + p->vy);
+        }
+    }
+}
+
+/* OBJ VRAM & palette dirty cache for field_draw_sprites(). */
+static unsigned frame_count;
+static int sprite_cache_player_frame = -1;
+static u32 sprite_cache_npc_tile[FIELD_NPC_MAX];
+static u32 sprite_cache_npc_pal[8];
+static u32 sprite_cache_kin_tile[16];
+static u16 sprite_cache_kin_pal[KIN_BANK_COUNT];
+static unsigned sprite_cache_frame = 0xFFFFFFFFu;
+static u8 sprite_cache_dirty = 1;
+
+static void field_sprite_cache_invalidate(void)
+{
+    sprite_cache_dirty = 1;
+    sprite_cache_player_frame = -1;
+    for (int i = 0; i < FIELD_NPC_MAX; i++) sprite_cache_npc_tile[i] = 0xFFFFFFFFu;
+    for (int i = 0; i < 8; i++) sprite_cache_npc_pal[i] = 0xFFFFFFFFu;
+    for (int i = 0; i < 16; i++) sprite_cache_kin_tile[i] = 0xFFFFFFFFu;
+    for (int i = 0; i < KIN_BANK_COUNT; i++) sprite_cache_kin_pal[i] = 0xFFFFu;
+}
 
 static const u32 *kin_frame_gfx(int species, int frame)
 {
@@ -1276,18 +1927,78 @@ static void field_emote(int npc, int kind, int frames)
     emote.timer = frames;
 }
 
-/* Rain streaks while the storm brims (outdoors). */
+/* Rain streaks while the storm brims (outdoors), plus ground splashes,
+ * footstep puffs, hearth embers, and night fireflies in OT_FIELD_FX. */
 static void draw_weather(void)
 {
     grim_draw_ash();
-    if (!storm_active()) return;
-    for (int i = 0; i < 10; i++) {
-        int speed = 5 + (i % 3);
-        int x = (int)((cell_hash(i, 7) + (unsigned)field_anim_frame * 2u) % 272u) - cam_x / 2 % 272;
-        int y = (int)((cell_hash(i, 3) + (unsigned)field_anim_frame * (unsigned)speed) % 192u);
-        x = (x % 272 + 272) % 272 - 16;
-        y -= 16;
-        spr_push(x, y, OT_EMOTE + EMOTE_RAIN * 4, SQ16, OBANK_EMOTE, 1, 0);
+    int storm = storm_active();
+    if (storm) {
+        for (int i = 0; i < 10; i++) {
+            int speed = 5 + (i % 3);
+            int x = (int)((cell_hash(i, 7) + (unsigned)field_anim_frame * 2u) % 272u) - cam_x / 2 % 272;
+            int y = (int)((cell_hash(i, 3) + (unsigned)field_anim_frame * (unsigned)speed) % 192u);
+            x = (x % 272 + 272) % 272 - 16;
+            y -= 16;
+            spr_push(x, y, OT_EMOTE + EMOTE_RAIN * 4, SQ16, OBANK_EMOTE, 1, 0);
+        }
+    }
+    const MapDef *m = &MAPS[cur_map];
+    int outdoor = (m->flags & MF_OUTDOOR) && !(m->flags & (MF_NIGHTLESS | MF_DEBUG));
+    int raining = storm || (outdoor && time_raining_here());
+    if (raining) {
+        for (int i = 0; i < 5 && oam_count < 114; i++) {
+            unsigned tick = (unsigned)field_anim_frame + (unsigned)i * 3u;
+            int ph = (int)(tick & 15u);
+            if (ph >= 10) continue;
+            unsigned cyc = tick >> 4;
+            unsigned h = cell_hash(i + 1, (int)(cyc & 255u));
+            int cx = floor_div16(cam_x) + (int)(h % 15u);
+            int cy = floor_div16(cam_y) + (int)((h >> 8) % 10u);
+            if ((unsigned)cx >= (unsigned)map_w || (unsigned)cy >= (unsigned)map_h) continue;
+            if (cell_attr(cx, cy) & A_SOLID) continue;
+            int px = cx * 16 + (int)((h >> 16) & 7u) - cam_x;
+            int py = cy * 16 + 6 + (int)((h >> 20) & 3u) - cam_y;
+            spr_push(px, py, OT_FIELD_FX + (ph < 5 ? FFX_SPLASH0 : FFX_SPLASH1), SQ8, OBANK_EMOTE, 3, 0);
+        }
+    }
+    for (int i = 0; i < FIELD_PUFF_MAX && oam_count < 118; i++) {
+        const FieldPuff *p = &field_puffs[i];
+        if (!p->life) continue;
+        int tile = p->kind;
+        if (tile == FFX_DUST0 && p->life < 7) tile = FFX_DUST1;
+        else if (tile == FFX_SPLASH0 && p->life < 7) tile = FFX_SPLASH1;
+        spr_push(p->x - cam_x, p->y - cam_y, OT_FIELD_FX + tile, SQ8, OBANK_EMOTE, p->prio ? p->prio : 2, 0);
+    }
+    if (!(m->flags & MF_DEBUG)) {
+        int night = time_is_night();
+        int embers = 0;
+        for (int i = 0; i < m->decor_count && embers < 4 && oam_count < 116; i++) {
+            int k = m->decor[i].kind;
+            int active_fire = (k == DK_CAMPFIRE || k == DK_OLD_HEARTH || k == DK_BRAZIER || k == DK_FURNACE);
+            int active_lamp = night && (k == DK_LANTERN_POST || k == DK_GR_LANTERN || k == DK_MOON_LANTERN);
+            if (!active_fire && !active_lamp) continue;
+            int sx = m->decor[i].x * 16 - cam_x, sy = m->decor[i].y * 16 - cam_y;
+            if (sx < -16 || sx > SCREEN_WIDTH || sy < -16 || sy > SCREEN_HEIGHT) continue;
+            int ph = (field_anim_frame + i * 11) & 31;
+            int ex = sx + 4 + ((ph >> 2) & 3) - 1;
+            int ey = sy + (active_fire ? 4 : 2) - (ph >> 2);
+            int glow = ((field_anim_frame >> 3) + i) & 1;
+            spr_push(ex, ey, OT_FIELD_FX + (glow ? FFX_FIREFLY1 : FFX_FIREFLY0), SQ8, OBANK_EMOTE, 1, 0);
+            embers++;
+        }
+        if (outdoor && night && !raining && !time_ash_or_snow_here()) {
+            for (int i = 0; i < 4 && oam_count < 116; i++) {
+                unsigned t = (unsigned)field_anim_frame;
+                unsigned h = cell_hash(i, 91);
+                int x = (int)((h + t / 4 + 512u - (unsigned)(cam_x & 255)) % 256u) - 8;
+                int y = (int)(((h >> 8) + (t / 6) + (unsigned)i * 19u + 704u - (unsigned)(cam_y % 176)) % 176u) - 8;
+                int drift = ((t >> 4) + (unsigned)i) & 3u;
+                x += drift == 1 ? 2 : drift == 3 ? -2 : 0;
+                int bright = ((t >> 4) + (unsigned)i) & 1u;
+                spr_push(x, y, OT_FIELD_FX + (bright ? FFX_FIREFLY1 : FFX_FIREFLY0), SQ8, OBANK_EMOTE, 1, 0);
+            }
+        }
     }
 }
 
@@ -1296,39 +2007,89 @@ static void keeper_palette(u16 *dst, int kind, int vary);
 
 static void field_draw_sprites(void)
 {
+    map_indices_ensure();
+    if (sprite_cache_dirty || (unsigned)(frame_count - sprite_cache_frame) > 1u) {
+        field_sprite_cache_invalidate();
+        sprite_cache_dirty = 0;
+    }
+    sprite_cache_frame = frame_count;
+    if (starter_preview >= 0) sprite_cache_kin_pal[OBANK_MON_A - KIN_BANK_FIRST] = 0xFFFFu;
+
     int world_cam_x = cam_x;
     cam_x -= seam_origin_x * 16; /* sprite and travel positions remain map-local */
     /* The sprite and kin scratch together exceed the field frame's IWRAM stack margin. */
-    EWRAM_BSS static FieldSprite list[96];
+    EWRAM_BSS static FieldSprite list[128];
+    EWRAM_BSS static u32 sort_keys[128];
     int n = 0;
     int lift = actor_lift(&player) + travel_player_lift();
     if (travel_player_entry(&list[n], lift)) {
         list[n++].prio = elev_obj_prio_w(&player, 1);   /* the bike: 32 wide */
     } else {
-        copy32(VRAM_OBJ_TILES + OT_PLAYER * 8, char_gfx[CHR_PLAYER][actor_frame(&player)], 64);
+        int pf = actor_frame(&player);
+        if (sprite_cache_player_frame != pf) {
+            copy32(VRAM_OBJ_TILES + OT_PLAYER * 8, char_gfx[CHR_PLAYER][pf], 32);
+            sprite_cache_player_frame = pf;
+        }
         list[n++] = (FieldSprite){ player.y * 16 + player.oy, player.x * 16 + player.ox, 0,
                                    OT_PLAYER | (lift << 16), OBANK_PLAYER, player.facing == DIR_RIGHT,
                                    0, 0, elev_obj_prio_w(&player, travel_surfing()) };   /* as its mount */
     }
     int slot = 0;
-    for (int i = 0; i < NPC_COUNT && n < 40; i++) {
-        if (NPCS[i].map != cur_map || !npc_visible[i] || NPCS[i].fixture) continue;
+    int max_banks = grass_npc_slots();
+    if (max_banks < 1) max_banks = 1;
+    if (max_banks > 8) max_banks = 8;
+    u32 npc_bank_keys[8];
+    int nbanks = 0;
+    for (int idx = 0; idx < cur_map_npc_count && slot < FIELD_NPC_MAX && n < 60; idx++) {
+        int i = cur_map_npcs[idx];
+        if (!npc_visible[i] || NPCS[i].fixture) continue;
         const Actor *a = &npc_state[i];
         int wx = a->x * 16 + a->ox, wy = a->y * 16 + a->oy;
-        if (wx - cam_x >= -16 && wx - cam_x <= SCREEN_WIDTH && wy - cam_y >= -16 &&
-            wy - cam_y <= SCREEN_HEIGHT + 16 && slot < grass_npc_slots()) {
-            u8 lk, lv;
-            if (npc_keeper_look(i, &lk, &lv)) {    /* drawn from the keeper cast (keeper.c) */
-                copy32(VRAM_OBJ_TILES + OT_NPC(slot) * 8, keeper_ow_gfx[lk][actor_frame(a)], 64);
-                keeper_palette(obj_palette + (OBANK_NPC + slot) * 16, lk, lv);
+        if (wx - cam_x > -16 && wx - cam_x < SCREEN_WIDTH && wy - cam_y - PERSON_Y_OFF > -16 &&
+            wy - cam_y - PERSON_Y_OFF < SCREEN_HEIGHT) {
+            u8 lk = 0, lv = 0;
+            int is_keeper = npc_keeper_look(i, &lk, &lv);
+            u32 pkey = is_keeper ? (0x10000000u | ((u32)lk << 8) | lv) : (u32)NPCS[i].chr;
+            int bank = -1;
+            for (int b = 0; b < nbanks; b++)
+                if (npc_bank_keys[b] == pkey) { bank = b; break; }
+            int obank;
+            if (bank >= 0) {
+                obank = OBANK_NPC + bank;
+            } else if (nbanks < max_banks) {
+                bank = nbanks++;
+                npc_bank_keys[bank] = pkey;
+                obank = OBANK_NPC + bank;
+                if (sprite_cache_npc_pal[bank] != pkey) {
+                    if (is_keeper) keeper_palette(obj_palette + obank * 16, lk, lv);
+                    else load_pal(obj_palette + obank * 16, char_palettes[NPCS[i].chr]);
+                    sprite_cache_npc_pal[bank] = pkey;
+                }
             } else {
-                copy32(VRAM_OBJ_TILES + OT_NPC(slot) * 8, char_gfx[NPCS[i].chr][actor_frame(a)], 64);
-                load_pal(obj_palette + (OBANK_NPC + slot) * 16, char_palettes[NPCS[i].chr]);
+                /* All max_banks banks are claimed by distinct keys on screen this frame:
+                 * fall back to an already-loaded bank without overwriting its palette. */
+                int fb = slot % nbanks;
+                for (int b = 0; b < nbanks; b++) {
+                    if ((npc_bank_keys[b] & 0x10000000u) == (pkey & 0x10000000u)) {
+                        fb = b;
+                        break;
+                    }
+                }
+                obank = OBANK_NPC + fb;
             }
-            list[n++] = (FieldSprite){ wy, wx, 0, OT_NPC(slot), OBANK_NPC + slot, a->facing == DIR_RIGHT,
+            int nf = actor_frame(a);
+            u32 tkey = is_keeper ? (0x10000000u | ((u32)lk << 8) | (u32)nf)
+                                 : (((u32)NPCS[i].chr << 8) | (u32)nf);
+            int tile = field_npc_tile(slot);
+            if (sprite_cache_npc_tile[slot] != tkey) {
+                copy32(VRAM_OBJ_TILES + tile * 8,
+                       is_keeper ? keeper_ow_gfx[lk][nf] : char_gfx[NPCS[i].chr][nf], 32);
+                sprite_cache_npc_tile[slot] = tkey;
+            }
+            list[n++] = (FieldSprite){ wy, wx, 0, tile, obank, a->facing == DIR_RIGHT,
                                        0, 0, elev_obj_prio(a) };
             if (emote.npc == i && emote.timer > 0)
-                list[n++] = (FieldSprite){ wy + 1, wx, 3, emote.kind, 0, 0 };
+                list[n++] = (FieldSprite){ wy + 1, wx, 3, emote.kind, 0, 0, -18, 0, 0 };
             slot++;
         }
     }
@@ -1337,14 +2098,16 @@ static void field_draw_sprites(void)
     int nk = 0;
     if (follower_active() && starter_preview < 0) kins[nk++] = &follower;
     nk += travel_kin_actors(kins + nk, 8);
-    for (int i = 0; i < NPC_COUNT; i++)
-        if (NPCS[i].map == cur_map && npc_kin[i].shown) kins[nk++] = &npc_kin[i];
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
+        if (npc_kin[i].shown) kins[nk++] = &npc_kin[i];
+    }
     for (int i = 0; i < WILD_MAX; i++)
         if (wild[i].active) kins[nk++] = &wild[i].k;
     nk += farm_field_kin(kins + nk);
     u16 bank_key[KIN_BANK_COUNT];
     int banks = 0, kslot = 0;
-    for (int i = 0; i < nk && kslot < 16 && n < 44; i++) {
+    for (int i = 0; i < nk && kslot < 16 && n < 80; i++) {
         const KinActor *k = kins[i];
         int wx = k->a.x * 16 + k->a.ox, wy = k->a.y * 16 + k->a.oy;
         if (wx - cam_x < -24 || wx - cam_x > SCREEN_WIDTH + 8 || wy - cam_y < -8 ||
@@ -1358,35 +2121,49 @@ static void field_draw_sprites(void)
             if (banks >= KIN_BANK_COUNT) continue;
             bank = banks;
             bank_key[banks++] = key;
-            load_mon_pal(KIN_BANK_FIRST + bank, k->species, k->lustrous);
+            if (sprite_cache_kin_pal[bank] != key) {
+                load_mon_pal(KIN_BANK_FIRST + bank, k->species, k->lustrous);
+                sprite_cache_kin_pal[bank] = key;
+            }
         }
-        copy32(VRAM_OBJ_TILES + OT_OWKIN(kslot) * 8, kin_frame_gfx(k->species, kin_frame(k)), 16 * 8);
+        int kf = kin_frame(k);
+        u32 ktkey = ((u32)k->species << 8) | (u32)kf;
+        if (sprite_cache_kin_tile[kslot] != ktkey) {
+            copy32(VRAM_OBJ_TILES + OT_OWKIN(kslot) * 8, kin_frame_gfx(k->species, kf), 16 * 8);
+            sprite_cache_kin_tile[kslot] = ktkey;
+        }
         list[n++] = (FieldSprite){ wy, wx, 1, OT_OWKIN(kslot) | (actor_lift(&k->a) << 16),
                                    KIN_BANK_FIRST + bank, k->a.facing == DIR_RIGHT, 0, 0,
                                    elev_obj_prio_w(&k->a, 1) };
         if (emote.timer > 0 && emote.npc <= -2 && k == &wild[-2 - emote.npc].k)
-            list[n++] = (FieldSprite){ wy + 1, wx, 3, emote.kind, 0, 0 };
+            list[n++] = (FieldSprite){ wy + 1, wx, 3, emote.kind, 0, 0, -28, 0, 0 };
         kslot++;
     }
-    for (int i = 0; i < ITEM_BALL_COUNT && n < 46; i++) {
-        if (ITEM_BALLS[i].map != cur_map || item_taken(i)) continue;
-        list[n++] = (FieldSprite){ ITEM_BALLS[i].y * 16 - 1, ITEM_BALLS[i].x * 16, 2, 0, 0, 0 };
+    for (int idx = 0; idx < cur_map_satchel_count && n < 84; idx++) {
+        int i = cur_map_satchels[idx];
+        if (!item_taken(i))
+            list[n++] = (FieldSprite){ ITEM_BALLS[i].y * 16 - 1, ITEM_BALLS[i].x * 16, 2, 0, 0, 0 };
     }
-    n = travel_push_sprites(list, n, 78);
-    n = grass_push_sprites(list, n, 96);
-    /* Sort front-to-back: larger y is closer to the camera. */
-    for (int i = 1; i < n; i++)
-        for (int j = i; j > 0 && list[j].y > list[j - 1].y; j--) {
-            FieldSprite t = list[j];
-            list[j] = list[j - 1];
-            list[j - 1] = t;
+    n = travel_push_sprites(list, n, 100);
+    n = grass_push_sprites(list, n, 128);
+    /* Keyed front-to-back sort: larger y is closer to the camera, tie-breaking on push order. */
+    for (int i = 0; i < n; i++)
+        sort_keys[i] = ((u32)(list[i].y + 1024) << 8) | (u32)(255 - i);
+    for (int i = 1; i < n; i++) {
+        u32 key = sort_keys[i];
+        int j = i;
+        while (j > 0 && sort_keys[j - 1] < key) {
+            sort_keys[j] = sort_keys[j - 1];
+            j--;
         }
+        sort_keys[j] = key;
+    }
     for (int i = 0; i < n; i++) {
-        const FieldSprite *s = &list[i];
+        const FieldSprite *s = &list[255 - (int)(sort_keys[i] & 255u)];
         int sx = s->x - cam_x, sy = s->y - cam_y, pr = s->prio ? s->prio : 2;
         switch (s->kind) {
         case 0:
-            spr_push(sx, sy - 16 - (s->a >> 16), s->a & 0xFFFF, TALL16x32, s->b, pr,
+            spr_push(sx, sy - PERSON_Y_OFF - (s->a >> 16), s->a & 0xFFFF, SQ16, s->b, pr,
                      s->flip ? ATTR1_HFLIP : 0);
             break;
         case 1:
@@ -1397,7 +2174,7 @@ static void field_draw_sprites(void)
             spr_push(sx, sy + 1, OT_ITEM_BALL, SQ16, OBANK_ITEM_BALL, 2, 0);
             break;
         case 3:
-            spr_push(sx, sy - 34, OT_EMOTE + s->a * 4, SQ16, OBANK_EMOTE, 1, 0);
+            spr_push(sx, sy + (s->dy ? s->dy : -18), OT_EMOTE + s->a * 4, SQ16, OBANK_EMOTE, 1, 0);
             break;
         case 4:
             spr_push(sx, sy + s->dy, s->a, s->shape, s->b, pr, s->flip ? ATTR1_HFLIP : 0);
@@ -1405,7 +2182,8 @@ static void field_draw_sprites(void)
         }
     }
     if (emote.timer > 0 && emote.npc == -1)
-        spr_push(player.x * 16 + player.ox - cam_x, player.y * 16 + player.oy - cam_y - 34,
+        spr_push(player.x * 16 + player.ox - cam_x,
+                 player.y * 16 + player.oy - cam_y - (travel_biking_now() ? 22 : 18) - lift,
                  OT_EMOTE + emote.kind * 4, SQ16, OBANK_EMOTE, 1, 0);
     travel_draw_floor();
     draw_weather();
@@ -1414,11 +2192,13 @@ static void field_draw_sprites(void)
 
 static void field_load_objects(void)
 {
+    field_sprite_cache_invalidate();
     copy32(VRAM_OBJ_TILES + OT_ITEM_BALL * 8, item_ball_gfx, 4 * 8);
     load_pal(obj_palette + OBANK_ITEM_BALL * 16, item_ball_palette);
     load_pal(obj_palette + OBANK_PLAYER * 16, char_palettes[CHR_PLAYER]);
     copy32(VRAM_OBJ_TILES + OT_EMOTE * 8, emote_gfx, EMOTE_COUNT * 4 * 8);
     load_pal(obj_palette + OBANK_EMOTE * 16, emote_palette);
+    field_fx_load_tiles();
 }
 
 /* ---------------- movement ---------------- */
@@ -1555,12 +2335,41 @@ static void follower_reset(void)
 }
 
 static int script_walking_npc(void);
+static int npc_cell_ok(int i, int dir, int nx, int ny, int *nl_out)
+{
+    const Actor *a = &npc_state[i];
+    if (absi(nx - NPCS[i].x) > 2 || absi(ny - NPCS[i].y) > 2) return 0;
+    int px0 = player.x, py0 = player.y;
+    int px1 = player.moving ? player.x - DIR_DX[player.facing] : px0;
+    int py1 = player.moving ? player.y - DIR_DY[player.facing] : py0;
+    if ((nx == px0 && ny == py0) || (nx == px1 && ny == py1)) return 0;
+    if (follower_active()) {
+        int fx0 = follower.a.x, fy0 = follower.a.y;
+        int fx1 = follower.a.moving ? follower.a.x - DIR_DX[follower.a.facing] : fx0;
+        int fy1 = follower.a.moving ? follower.a.y - DIR_DY[follower.a.facing] : fy0;
+        if ((nx == fx0 && ny == fy0) || (nx == fx1 && ny == fy1)) return 0;
+    }
+    if (sign_at(nx, ny) >= 0 || warp_at(cur_map, nx, ny) >= 0) return 0;
+    if (ny > 0 && (cell_attr(nx, ny - 1) & A_DOOR) && warp_at(cur_map, nx, ny - 1) >= 0) return 0;
+    if (elev_is_stairs(nx, ny) || elev_is_stair_mouth(nx, ny)) return 0;
+    int nl, ek = elev_enter(a->x, a->y, a->level, dir, &nl);
+    if (ek == ELEV_BLOCK || !cell_walkable_lv(nx, ny, nl, ek == ELEV_TOP)) return 0;
+    if (ek != ELEV_TOP && (cell_attr(nx, ny) & (A_GRASS | A_EXIT | A_ICE | A_CURRENT | A_DOOR | A_COUNTER)))
+        return 0;
+    if (elev_hidden(nx, ny)) return 0;
+    *nl_out = nl;
+    return 1;
+}
+
 static void npcs_update(void)
 {
     static int last_night = -1;
     int night = time_is_night();
     if (night != last_night) { last_night = night; npcs_refresh(); }
-    for (int i = 0; i < NPC_COUNT; i++) {
+    field_puff_update();
+    map_indices_ensure();
+    for (int idx = 0; idx < cur_map_npc_count; idx++) {
+        int i = cur_map_npcs[idx];
         if (!npc_visible[i] || script_walking_npc() == i) continue;
         Actor *a = &npc_state[i];
         KinActor *k = &npc_kin[i];
@@ -1569,35 +2378,82 @@ static void npcs_update(void)
             actor_step(a, 1);
             continue;
         }
-        if (NPCS[i].behavior == BEH_STILL || a->timer-- > 0) continue;
-        a->timer = (u16)(70 + rng_range(120));
-        int dir = (int)rng_range(4);
-        if (NPCS[i].behavior == BEH_LOOK) {
-            a->facing = (u8)dir;
+        int beh = NPCS[i].behavior;
+        if (beh == BEH_STILL || a->timer-- > 0) continue;
+        if (beh == BEH_PACE_H || beh == BEH_PACE_V) {
+            a->timer = (u16)(32 + rng_range(20));
+            int dir;
+            if (beh == BEH_PACE_H) {
+                dir = (a->facing == DIR_LEFT || a->facing == DIR_RIGHT) ? a->facing : DIR_RIGHT;
+                if ((dir == DIR_RIGHT && a->x >= NPCS[i].x + 2) ||
+                    (dir == DIR_LEFT && a->x <= NPCS[i].x - 2))
+                    dir = DIR_BACK[dir];
+            } else {
+                dir = (a->facing == DIR_UP || a->facing == DIR_DOWN) ? a->facing : DIR_DOWN;
+                if ((dir == DIR_DOWN && a->y >= NPCS[i].y + 2) ||
+                    (dir == DIR_UP && a->y <= NPCS[i].y - 2))
+                    dir = DIR_BACK[dir];
+            }
+            for (int attempt = 0; attempt < 2; attempt++) {
+                int nx = a->x + DIR_DX[dir], ny = a->y + DIR_DY[dir], nl = a->level;
+                if (k->shown && nx == k->a.x && ny == k->a.y &&
+                    absi(nx - NPCS[i].x) <= 2 && absi(ny - NPCS[i].y) <= 2 &&
+                    !elev_is_stairs(nx, ny) && !elev_is_stair_mouth(nx, ny)) {
+                    int ox = a->x, oy = a->y;
+                    actor_start_move(a, dir);
+                    kin_follow(k, ox, oy, 0);
+                    break;
+                }
+                if (npc_cell_ok(i, dir, nx, ny, &nl)) {
+                    int ox = a->x, oy = a->y;
+                    actor_start_move(a, dir);
+                    a->level = (u8)nl;
+                    if (k->shown) kin_follow(k, ox, oy, 0);
+                    break;
+                }
+                dir = DIR_BACK[dir];
+                a->facing = (u8)dir;
+            }
             continue;
         }
-        if (NPCS[i].behavior == BEH_PACE_H) dir = (a->x <= NPCS[i].x - 2) ? DIR_RIGHT : (a->x >= NPCS[i].x + 2) ? DIR_LEFT : (rng_range(2) ? DIR_LEFT : DIR_RIGHT);
-        if (NPCS[i].behavior == BEH_PACE_V) dir = (a->y <= NPCS[i].y - 2) ? DIR_DOWN : (a->y >= NPCS[i].y + 2) ? DIR_UP : (rng_range(2) ? DIR_UP : DIR_DOWN);
-        int nx = a->x + DIR_DX[dir], ny = a->y + DIR_DY[dir];
-        a->facing = (u8)dir;
-        if (absi(nx - NPCS[i].x) > 2 || absi(ny - NPCS[i].y) > 2) continue;
-        if (nx == player.x && ny == player.y) continue;
-        if (follower_active() && nx == follower.a.x && ny == follower.a.y) continue;
-        if (k->shown && nx == k->a.x && ny == k->a.y) {
-            /* swap places with their own kin */
+        a->timer = (u16)(beh == BEH_WANDER ? 48 + rng_range(76) : 70 + rng_range(120));
+        int start = (int)rng_range(4);
+        if (beh == BEH_LOOK) {
+            a->facing = (u8)start;
+            continue;
+        }
+        int px0 = player.x, py0 = player.y;
+        int px1 = player.moving ? player.x - DIR_DX[player.facing] : px0;
+        int py1 = player.moving ? player.y - DIR_DY[player.facing] : py0;
+        int moved = 0;
+        for (int attempt = 0; attempt < 4; attempt++) {
+            int dir = (start + attempt) & 3;
+            int nx = a->x + DIR_DX[dir], ny = a->y + DIR_DY[dir], nl = a->level;
+            if (absi(nx - NPCS[i].x) > 2 || absi(ny - NPCS[i].y) > 2) continue;
+            if (k->shown && nx == k->a.x && ny == k->a.y) {
+                /* swap places with their own kin */
+                if ((nx == px0 && ny == py0) || (nx == px1 && ny == py1)) continue;
+                if (elev_is_stairs(nx, ny) || elev_is_stair_mouth(nx, ny)) continue;
+                int ox = a->x, oy = a->y;
+                a->facing = (u8)dir;
+                actor_start_move(a, dir);
+                kin_follow(k, ox, oy, 0);
+                moved = 1;
+                break;
+            }
+            if (!npc_cell_ok(i, dir, nx, ny, &nl)) continue;
             int ox = a->x, oy = a->y;
+            a->facing = (u8)dir;
             actor_start_move(a, dir);
-            kin_follow(k, ox, oy, 0);
-            continue;
+            a->level = (u8)nl;
+            if (k->shown) kin_follow(k, ox, oy, 0);
+            moved = 1;
+            break;
         }
-        int nl, ek = elev_enter(a->x, a->y, a->level, dir, &nl);
-        if (ek == ELEV_BLOCK || !cell_walkable_lv(nx, ny, nl, ek == ELEV_TOP)) continue;
-        if (cell_attr(nx, ny) & (A_GRASS | A_EXIT)) continue;
-        if (elev_hidden(nx, ny)) continue;
-        int ox = a->x, oy = a->y;
-        actor_start_move(a, dir);
-        a->level = (u8)nl;
-        if (k->shown) kin_follow(k, ox, oy, 0);
+        if (!moved) {
+            a->facing = (u8)start;
+            a->timer = 20;
+        }
     }
 }
 
@@ -1795,6 +2651,21 @@ static int player_try_move(int dir)
     int speed = travel_speed(key_down(KEY_B) ? 2 : 1);
     actor_step(&player, speed);
     if (follower_active()) actor_step(&follower.a, speed);
+    /* subtle terrain & stair footstep cues (low-priority, rhythmic) */
+    if (map_elevated && EK_IS_STAIRS(EV_KIND(elev_at(nx, ny)))) {
+        sfx_play(SFX_STAIRS);
+    } else if (((nx + ny) & 1) == 0) {
+        if (cell_attr(nx, ny) & A_GRASS) {
+            sfx_play(SFX_RUSTLE);
+        } else if (map_tileset == TS_SNOW || (MAPS[cur_map].flags & (MF_SNOW | MF_ASH))) {
+            sfx_play(SFX_STEP_SNOW);
+        } else if (ek == ELEV_TOP || !(MAPS[cur_map].flags & MF_OUTDOOR) || map_tileset == TS_CITY ||
+                   map_tileset == TS_CAVE || map_tileset == TS_CRYPT) {
+            sfx_play(SFX_STEP_STONE);
+        } else if (map_tileset == TS_WILD || map_tileset == TS_JUNGLE || map_tileset == TS_FARM) {
+            sfx_play(SFX_STEP_GRASS);
+        }
+    }
     return 1;
 }
 
@@ -1827,13 +2698,17 @@ static int field_player_update(void)
     if (travel_update()) return 0;
     if (player.moving) {
         int speed = travel_speed(player.hop ? 2 : key_down(KEY_B) ? 2 : 1);
+        int was_hop = player.hop;
         if (follower_active() && follower.a.moving) actor_step(&follower.a, speed);
         if (actor_step(&player, speed)) {
+            if (was_hop) field_puff_emit(&player, 1);
             elev_player_arrived();
             travel_player_arrived();
             on_player_step();
             return 1;
         }
+        if (!player.hop && (key_down(KEY_B) || travel_biking_now()) && (player.anim & 7) == 1)
+            field_puff_emit(&player, 0);
         return 0;
     }
     if (follower_active() && follower.a.moving) actor_step(&follower.a, 2);
@@ -2016,6 +2891,7 @@ static void wild_update(void)
             wild[i].noticed = 1;
             field_emote(-2 - i, EMOTE_EXCLAIM, 30);
             sfx_play(SFX_RUSTLE);
+            sfx_play_cry(wild[i].mon.species, CRY_FIERCE);
             wild[i].think = 24;
             continue;
         }

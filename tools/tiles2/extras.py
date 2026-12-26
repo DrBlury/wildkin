@@ -684,12 +684,61 @@ def dynamo(metal, copper, out, frame=0):
     return img.outline(out)
 
 
-def bike_display(frame_c, tyre, stand, out):
-    from cityart import parked_bike
-    img = Img(32, 32)
-    box(img, 1, 20, 30, 30, 4, stand, stand)
-    img.paste(parked_bike(frame_c, tyre, out), 0, 8)
-    return img
+def bike_display(frame_c, tyre, stand, out, accent=None):
+    img = Img(32, 16)
+    f_dk, f_hi = frame_c if isinstance(frame_c, (list, tuple)) else (frame_c, frame_c)
+    t_dk, t_md, t_hi = tyre if isinstance(tyre, (list, tuple)) and len(tyre) >= 3 else (tyre, tyre, tyre)
+    s0, s1, s2 = stand[0], stand[1], stand[2]
+    s3 = stand[3] if len(stand) > 3 else stand[2]
+    plaque = accent or f_hi
+
+    # Low beveled showroom plinth (y=12..14, x=3..28; outline adds y=15 and x=2,29)
+    img.hline(3, 28, 12, s2)
+    img.hline(12, 19, 12, s3)
+    img.hline(3, 28, 13, s1)
+    img.hline(14, 17, 13, plaque)
+    img.hline(3, 28, 14, s0)
+
+    # Rear & front spoked wheels (cx=8, 23; cy=8, r=4; bottom rests on plinth at y=12)
+    for cx in (8, 23):
+        for y in range(4, 13):
+            for x in range(cx - 4, cx + 5):
+                d = math.hypot(x - cx, y - 8)
+                if 3.2 <= d <= 4.35:
+                    img.set(x, y, t_dk)
+        for p in ((cx, 6), (cx, 7), (cx, 9), (cx, 10), (cx - 2, 8), (cx - 1, 8), (cx + 1, 8), (cx + 2, 8)):
+            img.set(p[0], p[1], t_md)
+        img.set(cx, 8, t_hi)
+        # Plinth wheel chocks cradling bottom of tyre
+        img.hline(cx - 2, cx + 2, 12, s0)
+        img.set(cx - 3, 12, t_md)
+        img.set(cx + 3, 12, t_md)
+
+    # Diamond frame (crimson base + warm highlight on upper tubes)
+    for p in ((9, 8), (10, 8), (11, 9), (12, 9), (13, 9), (14, 9),   # chainstay
+              (9, 7), (10, 6), (11, 5),                               # seatstay
+              (14, 8), (14, 7), (13, 6), (13, 5), (12, 4),            # seat tube
+              (20, 5), (19, 6), (18, 7), (17, 8), (16, 8),            # down tube
+              (21, 5), (22, 6), (22, 7)):                             # fork
+        img.set(p[0], p[1], f_dk)
+    img.hline(12, 21, 4, f_hi)   # highlighted top tube
+    img.set(21, 5, f_hi)         # upper fork crown
+    img.set(15, 9, t_hi)         # silver crank / chainring
+    img.set(22, 5, plaque)       # headbadge glint
+
+    # Seatpost & saddle
+    img.set(12, 3, t_hi)
+    img.hline(10, 13, 2, t_dk)
+    img.set(11, 2, t_md)
+
+    # Stem, silver handlebars & headlamp/bell accent
+    img.set(21, 3, t_hi)
+    img.hline(20, 22, 2, t_hi)
+    img.set(19, 2, t_dk)
+    img.set(23, 3, t_md)
+    img.set(23, 2, plaque)
+
+    return img.outline(out)
 
 
 def gears(metal, out):

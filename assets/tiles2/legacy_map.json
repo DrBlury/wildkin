@@ -50,9 +50,7 @@
    "set": "city",
    "maps": [
     "LUMEN",
-    "VIEW_CITY_1",
-    "VIEW_CITY_2",
-    "VIEW_CITY_3"
+    "VIEW_CITY_1"
    ],
    "decor": {
     "BARREL": "barrel",
@@ -106,10 +104,7 @@
     "SEA_ROUTE",
     "TT_SHORE",
     "VIEW_COAST_1",
-    "VIEW_COAST_2",
-    "VIEW_COAST_3",
-    "VIEW_COAST_4",
-    "VIEW_COAST_5"
+    "VIEW_COAST_2"
    ],
    "decor": {
     "ANCHOR": "anchor",
@@ -250,9 +245,7 @@
    "set": "dusk",
    "maps": [
     "GRAVEWOOD",
-    "VIEW_DUSK_1",
-    "VIEW_DUSK_2",
-    "VIEW_DUSK_3"
+    "VIEW_DUSK_1"
    ],
    "decor": {
     "GR_BELL": "bell",
@@ -275,30 +268,6 @@
    "set": "farm",
    "maps": [
     "VIEW_FARM_1",
-    "VIEW_FARM_10",
-    "VIEW_FARM_11",
-    "VIEW_FARM_12",
-    "VIEW_FARM_13",
-    "VIEW_FARM_14",
-    "VIEW_FARM_15",
-    "VIEW_FARM_16",
-    "VIEW_FARM_17",
-    "VIEW_FARM_18",
-    "VIEW_FARM_19",
-    "VIEW_FARM_2",
-    "VIEW_FARM_20",
-    "VIEW_FARM_21",
-    "VIEW_FARM_22",
-    "VIEW_FARM_23",
-    "VIEW_FARM_24",
-    "VIEW_FARM_25",
-    "VIEW_FARM_3",
-    "VIEW_FARM_4",
-    "VIEW_FARM_5",
-    "VIEW_FARM_6",
-    "VIEW_FARM_7",
-    "VIEW_FARM_8",
-    "VIEW_FARM_9",
     "WILLOW_ACRE"
    ],
    "decor": {
@@ -336,9 +305,7 @@
     "DUSKMERE",
     "HOLLOW_DOWNS",
     "SCORCHWASTE_2",
-    "VIEW_GRIM_1",
-    "VIEW_GRIM_2",
-    "VIEW_GRIM_3"
+    "VIEW_GRIM_1"
    ],
    "decor": {
     "GR_BELL": "bell",
@@ -397,6 +364,7 @@
     "LUMEN_HOUSE_B",
     "LUMEN_INN",
     "LUMEN_MARKET",
+    "MAPLE_MARKET",
     "MISTBELL_BELLHOUSE",
     "PILGRIM_REST",
     "RAILHEAD_BUNK",
@@ -412,7 +380,6 @@
     "TIMBER_LODGE",
     "TIMBER_SAWMILL",
     "VIEW_INTERIOR_1",
-    "VIEW_INTERIOR_2",
     "VOLT_HALL"
    ],
    "decor": {
@@ -527,10 +494,6 @@
     "TT_ICE",
     "VIEW_SNOW_1",
     "VIEW_SNOW_2",
-    "VIEW_SNOW_3",
-    "VIEW_SNOW_4",
-    "VIEW_SNOW_5",
-    "VIEW_SNOW_6",
     "WHITECROWN"
    ],
    "decor": {
@@ -615,8 +578,7 @@
     "MISTBELL",
     "TOWN",
     "VIEW_TOWN_1",
-    "VIEW_TOWN_2",
-    "VIEW_TOWN_3"
+    "VIEW_TOWN_2"
    ],
    "decor": {
     "BARREL": "barrel",
@@ -694,8 +656,7 @@
     "RAILHEAD",
     "RAILHEAD_SHAFT",
     "SCORCHWASTE_1",
-    "VIEW_VOLCANIC_1",
-    "VIEW_VOLCANIC_2"
+    "VIEW_VOLCANIC_1"
    ],
    "decor": {
     "BARREL": "barrel",
@@ -739,7 +700,6 @@
     "ROOTWOOD_PATH",
     "VIEW_WILD_1",
     "VIEW_WILD_2",
-    "VIEW_WILD_3",
     "WOOD"
    ],
    "decor": {

@@ -496,7 +496,7 @@ static void canvas_present(void)
  * all): spr_push never writes attr3, oam_affine() fills it, and the whole
  * shadow (attributes and matrices) is copied in vblank.
  */
-static u16 oam_shadow[128 * 4];
+static u16 oam_shadow[128 * 4] __attribute__((aligned(4)));
 static int oam_count;
 static int oam_affine_count;
 
@@ -570,9 +570,16 @@ static int oam_tri_sin(int phase)
 
 static int oam_affine_scale_rot(int sx, int sy, int ang)
 {
+    ang &= 255;
+    if (sx == 256 && sy == 256 && ang == 0) return oam_affine(256, 0, 0, 256);
     /* negative scales mirror the sprite */
     if (sx > -8 && sx < 8) sx = sx < 0 ? -8 : 8;
     if (sy > -8 && sy < 8) sy = sy < 0 ? -8 : 8;
+    if (ang == 0) {
+        int pa = sx == 256 ? 256 : 65536 / sx;
+        int pd = sy == sx ? pa : (sy == 256 ? 256 : 65536 / sy);
+        return oam_affine(pa, 0, 0, pd);
+    }
     int s = oam_tri_sin(ang), c = oam_tri_sin(ang + 64);
     /* inverse of R(ang) * S(sx, sy): S^-1 * R(-ang) */
     int pa = c * 256 / sx, pb = s * 256 / sx;
@@ -745,7 +752,7 @@ static void oam_line_arm(int ch, const void *table, unsigned reg, int wide, int 
 
 static void oam_commit(void)
 {
-    for (int i = 0; i < 128 * 4; i++) oam[i] = oam_shadow[i];
+    copy32((void *)oam, oam_shadow, (128 * 4) / 2);
     oam_line_arm(0, oam_line_win0h, 0x040, 0, 1, 1);
     if (oam_line_pair && oam_line_bg0 && oam_line_bg1)
         oam_line_arm(2, oam_line_pair, 0x010, 1, 2, 6);

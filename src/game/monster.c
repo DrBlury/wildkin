@@ -10,7 +10,7 @@
 
 typedef struct {
     u8 species, level, status, sleep_turns;
-    u8 moves[MAX_MOVES];
+    u16 moves[MAX_MOVES];
     u8 pp[MAX_MOVES];   /* remaining uses */
     u16 hp, max_hp;
     u16 stat[5];        /* ATK DEF FOCUS WILL SPE */
@@ -23,6 +23,7 @@ typedef struct {
     u8 met_map, met_level;
     char name[KIN_NAME_LEN + 1];   /* nickname, 0-terminated; "" = the species name */
 } Monster;
+typedef char MonsterIs60[sizeof(Monster) == 60 ? 1 : -1];
 
 enum { MF_LUSTROUS = 1 };
 #define MET_NOWHERE 0xFF
@@ -140,7 +141,7 @@ static int monster_add_move(Monster *m, int move)
     if (monster_knows(m, move)) return 1;
     for (int i = 0; i < MAX_MOVES; i++)
         if (m->moves[i] == MOVE_NONE) {
-            m->moves[i] = (u8)move;
+            m->moves[i] = (u16)move;
             m->pp[i] = MOVES[move].pp;
             return 1;
         }
@@ -149,7 +150,7 @@ static int monster_add_move(Monster *m, int move)
 
 static void monster_replace_move(Monster *m, int slot, int move)
 {
-    m->moves[slot] = (u8)move;
+    m->moves[slot] = (u16)move;
     m->pp[slot] = MOVES[move].pp;
 }
 
@@ -200,7 +201,7 @@ static void monster_heal_full(Monster *m)
 }
 
 /* Moves a species learns at exactly `level` (up to 4), returns the count. */
-static int learnset_at(int species, int level, u8 *out)
+static int learnset_at(int species, int level, u16 *out)
 {
     int n = 0;
     for (const LearnEntry *e = SPECIES[species].learnset; e->level && n < 4; e++)
@@ -301,6 +302,9 @@ static int move_power(int move, const Monster *att, const Monster *def)
     case EF_PUNISH:
         if (def && def->status != STATUS_NONE) p *= 2;
         break;
+    case EF_EXECUTION:
+        if (def && def->max_hp && def->hp * 2 <= def->max_hp) p *= 2;
+        break;
     case EF_DESPERATE:
         if (att->max_hp) p += p * 3 * (att->max_hp - att->hp) / att->max_hp;
         break;
@@ -353,10 +357,11 @@ static DamageResult calc_damage(const Monster *att, const s8 *att_st,
     DamageResult r = { 0, 100, crit, 0, 0 };
     const Move *mv = &MOVES[move];
     int phys = mv->cat == CAT_PHYS;
-    int as = phys ? STAT_ATK : STAT_SPA;
+    int as = (mv->effect == EF_STAT_SCALE && mv->param == 0) ? STAT_DEF : (phys ? STAT_ATK : STAT_SPA);
     int ds = phys ? STAT_DEF : STAT_SPD;
     s8 a_stage = att_st ? att_st[as] : 0;
     s8 d_stage = def_st ? def_st[ds] : 0;
+    if (mv->effect == EF_PIERCE && d_stage > 0) d_stage = 0;
     if (crit) {
         if (a_stage < 0) a_stage = 0;
         if (d_stage > 0) d_stage = 0;
@@ -364,7 +369,17 @@ static DamageResult calc_damage(const Monster *att, const s8 *att_st,
     int a = apply_stage(att->stat[as], a_stage);
     int d = apply_stage(def->stat[ds], d_stage);
     if (d < 1) d = 1;
-    int dmg = (2 * att->level / 5 + 2) * move_power(move, att, def) * a / d / 50;
+    int pow = move_power(move, att, def);
+    if (mv->effect == EF_STAT_SCALE && (mv->param == 1 || mv->param == 2)) {
+        const s8 *st = mv->param == 1 ? att_st : def_st;
+        int boosts = 0;
+        if (st)
+            for (int i = 0; i < 5; i++)
+                if (st[i] > 0) boosts += st[i];
+        if (boosts > 10) boosts = 10;
+        pow += boosts * 20;
+    }
+    int dmg = (2 * att->level / 5 + 2) * pow * a / d / 50;
     if (phys && att->status == STATUS_BRN) dmg /= 2;
     dmg += 2;
     if (crit) dmg *= 2;

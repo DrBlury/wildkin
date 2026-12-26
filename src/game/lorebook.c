@@ -129,13 +129,13 @@ static void lb_header(const char *title)
 {
     char buf[32];
     canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
-    text_draw_col(16, 8, title, INK_BLUE, INK_BLUE_SH);
+    text_draw_col(16, 7, title, INK_BLUE, INK_BLUE_SH);
     buf[0] = 0;
     str_put_int(buf, lore_known_count());
     str_put(buf, "/");
     str_put_int(buf, LORE_COUNT);
     str_put(buf, " PAGES");
-    text_draw_right(228, 8, buf);
+    text_draw_right(228, 7, buf);
 }
 
 static void lb_chapters_redraw(void)
@@ -163,8 +163,18 @@ static void lb_chapters_redraw(void)
         str_put_int(buf, total);
         text_draw_right(212, y - 2, buf);
     }
-    if (lb.ch_scroll > 0) text_draw_col(216, 22, "^", INK_RED, INK_RED_SH);
-    if (lb.ch_scroll + LB_CH_ROWS < LORE_CHAPTER_COUNT) text_draw_col(216, 144, "}", INK_RED, INK_RED_SH);
+    if (lb.ch_scroll > 0) text_draw_col(226, 28, "^", INK_RED, INK_RED_SH);
+    if (lb.ch_scroll + LB_CH_ROWS < LORE_CHAPTER_COUNT) text_draw_col(226, 142, "}", INK_RED, INK_RED_SH);
+    if (LORE_CHAPTER_COUNT > LB_CH_ROWS) {
+        int max_s = LORE_CHAPTER_COUNT - LB_CH_ROWS;
+        int track_y = 42, track_h = 94;
+        int thumb = track_h * LB_CH_ROWS / LORE_CHAPTER_COUNT;
+        if (thumb < 10) thumb = 10;
+        int ty = track_y + (track_h - thumb) * lb.ch_scroll / max_s;
+        canvas_fill(228, track_y, 2, track_h, 3);
+        canvas_fill(227, ty, 4, thumb, 4);
+        canvas_fill(228, ty + 1, 2, thumb - 2, 6);
+    }
 }
 
 static void lb_collect(void)
@@ -181,7 +191,7 @@ static void lb_entries_redraw(void)
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
     for (int r = 0; r < LB_ROWS + 2 && lb.scroll + r < lb.count; r++) {
         int k = lb.scroll + r, id = lb.ids[k];
-        int y = 30 + r * 14;
+        int y = 31 + r * 14;
         if (k == lb.cursor) {
             canvas_glow(14, y - 2, 212, 14);
             text_draw(15, y - 2, "{");
@@ -193,8 +203,18 @@ static void lb_entries_redraw(void)
             text_draw_col(26, y - 2, "- - - - -", INK_SHADOW, INK_SHADOW);
         }
     }
-    if (lb.scroll > 0) text_draw_col(214, 22, "^", INK_RED, INK_RED_SH);
-    if (lb.scroll + LB_ROWS + 2 < lb.count) text_draw_col(214, 144, "}", INK_RED, INK_RED_SH);
+    if (lb.scroll > 0) text_draw_col(226, 28, "^", INK_RED, INK_RED_SH);
+    if (lb.scroll + LB_ROWS + 2 < lb.count) text_draw_col(226, 142, "}", INK_RED, INK_RED_SH);
+    if (lb.count > LB_ROWS + 2) {
+        int vis = LB_ROWS + 2, max_s = lb.count - vis;
+        int track_y = 42, track_h = 94;
+        int thumb = track_h * vis / lb.count;
+        if (thumb < 10) thumb = 10;
+        int ty = track_y + (track_h - thumb) * lb.scroll / max_s;
+        canvas_fill(228, track_y, 2, track_h, 3);
+        canvas_fill(227, ty, 4, thumb, 4);
+        canvas_fill(228, ty + 1, 2, thumb - 2, 6);
+    }
 }
 
 /* Fill the panel with an entry: title, then wrapped paragraphs. */
@@ -234,12 +254,12 @@ static void lb_reader_redraw(void)
     char buf[24];
     screen_begin(1);
     canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
-    text_draw_col(16, 8, LORE_CHAPTER_NAMES[lb.chapter], INK_BLUE, INK_BLUE_SH);
+    text_draw_col(16, 7, LORE_CHAPTER_NAMES[lb.chapter], INK_BLUE, INK_BLUE_SH);
     buf[0] = 0;
     str_put_int(buf, lb.entry + 1);
     str_put(buf, "/");
     str_put_int(buf, lb.count);
-    text_draw_right(228, 8, buf);
+    text_draw_right(228, 7, buf);
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
     lore_unread[id >> 3] &= (u8)~(1u << (id & 7));
     panel_wide(1);
@@ -261,6 +281,7 @@ static void lorebook_open(void)
 
 static void lb_leave_reader(void)
 {
+    music_set_duck(0);
     panel_enable(0);
     panel_wide(0);
     lb.state = 1;
@@ -287,7 +308,8 @@ static void lorebook_update(void)
             lb_chapters_redraw();
         }
         if (key_hit(KEY_B)) {
-            sfx_play(SFX_CANCEL);
+            sfx_play(SFX_MENU_CLOSE);
+            music_set_duck(0);
             canvas_clear();
             if (lb.from_field) {
                 field_setup_bg();
@@ -300,7 +322,7 @@ static void lorebook_update(void)
                 sfx_play(SFX_ERROR);
                 return;
             }
-            sfx_play(SFX_CONFIRM);
+            sfx_play(SFX_PAGE);
             lb_collect();
             lb.state = 1;
             lb.cursor = lb_step_known(-1, 1);
@@ -311,15 +333,15 @@ static void lorebook_update(void)
         return;
     }
     case 1: {
-        int old = lb.cursor;
+        int old = lb.cursor, jumped = 0;
         if (key_rep(KEY_UP) && lb.cursor > 0) lb.cursor--;
         if (key_rep(KEY_DOWN) && lb.cursor < lb.count - 1) lb.cursor++;
-        if (key_rep(KEY_L)) lb.cursor = clampi(lb.cursor - (LB_ROWS + 2), 0, lb.count - 1);
-        if (key_rep(KEY_R)) lb.cursor = clampi(lb.cursor + (LB_ROWS + 2), 0, lb.count - 1);
+        if (key_rep(KEY_L)) { lb.cursor = clampi(lb.cursor - (LB_ROWS + 2), 0, lb.count - 1); jumped = 1; }
+        if (key_rep(KEY_R)) { lb.cursor = clampi(lb.cursor + (LB_ROWS + 2), 0, lb.count - 1); jumped = 1; }
         if (lb.cursor < lb.scroll) lb.scroll = lb.cursor;
         if (lb.cursor >= lb.scroll + LB_ROWS + 2) lb.scroll = lb.cursor - LB_ROWS - 1;
         if (old != lb.cursor) {
-            sfx_play(SFX_CURSOR);
+            sfx_play(jumped ? SFX_TAB : SFX_CURSOR);
             lb_entries_redraw();
         }
         if (key_hit(KEY_B)) {
@@ -331,7 +353,8 @@ static void lorebook_update(void)
                 sfx_play(SFX_ERROR);
                 return;
             }
-            sfx_play(SFX_CONFIRM);
+            sfx_play(SFX_PAGE);
+            music_set_duck(1);
             lb.state = 2;
             lb.entry = lb.cursor;
             lb_reader_redraw();
@@ -342,8 +365,16 @@ static void lorebook_update(void)
         int max = panel_max_scroll();
         if (key_down(KEY_DOWN)) dex.target_px = clampi(dex.target_px + 3, 0, max);
         if (key_down(KEY_UP)) dex.target_px = clampi(dex.target_px - 3, 0, max);
-        if (key_hit(KEY_R)) dex.target_px = clampi(dex.target_px + PANEL_H, 0, max);
-        if (key_hit(KEY_L)) dex.target_px = clampi(dex.target_px - PANEL_H, 0, max);
+        if (key_hit(KEY_R)) {
+            int old_t = dex.target_px;
+            dex.target_px = clampi(dex.target_px + PANEL_H, 0, max);
+            if (dex.target_px != old_t) sfx_play(SFX_TAB);
+        }
+        if (key_hit(KEY_L)) {
+            int old_t = dex.target_px;
+            dex.target_px = clampi(dex.target_px - PANEL_H, 0, max);
+            if (dex.target_px != old_t) sfx_play(SFX_TAB);
+        }
         if (dex.scroll_px != dex.target_px) {
             int d = dex.target_px - dex.scroll_px;
             int step = absi(d) > 24 ? absi(d) / 4 : absi(d) > 3 ? 3 : absi(d);
@@ -354,7 +385,7 @@ static void lorebook_update(void)
         if (change) {
             int k = lb_step_known(lb.entry, change);
             if (k >= 0) {
-                sfx_play(SFX_CURSOR);
+                sfx_play(SFX_PAGE);
                 lb.entry = lb.cursor = k;
                 if (lb.cursor < lb.scroll) lb.scroll = lb.cursor;
                 if (lb.cursor >= lb.scroll + LB_ROWS + 2) lb.scroll = lb.cursor - LB_ROWS - 1;

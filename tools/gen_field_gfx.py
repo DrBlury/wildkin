@@ -24,6 +24,8 @@ import struct
 import sys
 import zlib
 
+sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tiles2'))
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_H = os.path.join(ROOT, 'src', 'gfx_field.h')
 
@@ -1247,18 +1249,24 @@ def build_tilesets():
     tools/tilesets/ts_<name>.py (build(gf, name) -> finished tileset)."""
     import importlib
     import tilesets  # noqa: F401  (tools/tilesets/__init__.py)
+    from engine import assemble   # tools/tiles2/engine: the tiles2 art (docs/TILES2.md 8)
     sets = {}
+    with assemble.Recorder(sys.modules[__name__]) as rec:
+        for name in SETS:
+            rec.current = name
+            if name == 'town':
+                sets[name] = build_town()
+            elif name == 'wild':
+                sets[name] = build_wild()
+            elif name == 'interior':
+                sets[name] = build_interior()
+            else:
+                mod = importlib.import_module('tilesets.ts_%s' % name)
+                sets[name] = mod.build(sys.modules[__name__], name)
+                sets[name]['uses_decor'] = list(getattr(mod, 'USES_DECOR', []))
     for name in SETS:
-        if name == 'town':
-            sets[name] = build_town()
-        elif name == 'wild':
-            sets[name] = build_wild()
-        elif name == 'interior':
-            sets[name] = build_interior()
-        else:
-            mod = importlib.import_module('tilesets.ts_%s' % name)
-            sets[name] = mod.build(sys.modules[__name__], name)
-            sets[name]['uses_decor'] = list(getattr(mod, 'USES_DECOR', []))
+        if name in assemble.PORTED:
+            sets[name] = assemble.build(sys.modules[__name__], name, rec.rec[name], sets[name])
         sets[name]['tag'] = TS_TAGS[name]
         sets[name]['name'] = name
     return sets
@@ -1348,13 +1356,21 @@ def build_decor(tilesets):
         for n in tilesets[sname].get('uses_decor', ()):
             if n not in names:
                 raise KeyError('%s: USES_DECOR names unknown decor %s' % (sname, n))
-    words, meta, defs = [], [], {}
+    words, meta, defs, art = [], [], {}, {}
     tile_total = 0
     for sname in TS_NAMES:
         ts = tilesets[sname]['ts']
         for d in kinds:
             if not decor_in_set(d, sname, tilesets):
                 continue
+            if 'art2' in tilesets[sname]:
+                # tiles2 art in the kind's own footprint and masks (tools/tiles2/engine)
+                from engine import assemble
+                import copy as _copy
+                frames, period = assemble.decor_frames(sname, tilesets[sname], d)
+                d = _copy.copy(d)
+                d.frames, d.period = frames, period
+            art[(sname, d.name)] = d
             tiles, cells = encode_decor(ts, d)
             first = tile_total
             nf = len(d.frames)
@@ -1367,7 +1383,7 @@ def build_decor(tilesets):
                                          meta_first=len(meta), solid=d.solid, top=d.top,
                                          floor=d.floor)
             meta.extend(cells)
-    return {'kinds': kinds, 'words': words, 'meta': meta, 'defs': defs, 'tiles': tile_total}
+    return {'kinds': kinds, 'words': words, 'meta': meta, 'defs': defs, 'tiles': tile_total, 'art': art}
 
 
 def decor_entry_abs(e, base):
@@ -1378,108 +1394,113 @@ def decor_entry_abs(e, base):
 
 
 # =====================================================================
-# CHARACTERS (16x32 OBJ, 9 frames)
+# CHARACTERS (16x16 OBJ, 9 frames)
 # =====================================================================
 #
-# Each character = head grids (down/up/left), body grids (down/up/left) and
-# a leg style. Frames are assembled bottom-up (feet on rows 29-31); walking
-# frames bob the head+body down 1px and swap the legs. Grid chars are
-# semantic and mapped per character to its own 15-color OBJ palette.
+# Authentic 1-tile (16x16) GBA top-down RPG chibi sprites. Each character =
+# head grids (8-9 rows), stand body (4-5 rows), walk body (3 rows with
+# swinging arms), and a 3-row leg style. Standing anchors feet at y=14..15;
+# walk frames bob head+torso down 1px with lively alternating arms & feet.
+# Grid chars are semantic and mapped per character to its 15-color OBJ pal.
 
 LEGS = {
     'pants': {
         'down': ['''
-            ...oppppppppo...
-            ...opppoopPpo...
             ...opPo..opPo...
             ...offo..offo...
-            ...oFFo..oFFo...
             ....oo....oo....
             ''', '''
-            ...opppoopPpo...
-            ...opPo..opPo...
-            ...offo..oFFo...
-            ...oFFo...oo....
+            ...opPo..oFFo...
+            ...offo...oo....
             ....oo..........
             '''],
         'up': ['''
-            ...oppppppppo...
-            ...opppoopPpo...
             ...opPo..opPo...
             ...offo..offo...
-            ...oFFo..oFFo...
             ....oo....oo....
             ''', '''
-            ...opppoopPpo...
-            ...opPo..opPo...
-            ...offo..oFFo...
-            ...oFFo...oo....
+            ...opPo..oFFo...
+            ...offo...oo....
             ....oo..........
             '''],
         'left': ['''
             .....opppPo.....
-            .....opppPo.....
-            .....oppPPo.....
-            ....offfoFo.....
-            ....oFFFFFo.....
+            ....offffFo.....
             .....ooooo......
             ''', '''
-            ....oppppPPo....
-            ...oppPo.oPPo...
-            ..offfo...oFFo..
-            ..oFFFo...oFFo..
-            ...ooo.....oo...
+            ....oppPopPPo...
+            ...offo...oFFo..
+            ....oo.....oo...
             ''', '''
-            .....oppPPo.....
-            .....opPPPo.....
-            ....offfPPo.....
-            ....oFFFoFo.....
-            .....ooo.o......
+            ....oPPopppPo...
+            ...oFFo..offo...
+            ....oo....oo....
             '''],
     },
     'bare': {
         'down': ['''
             ....okKo.okKo...
-            ....okKo.okKo...
             ...offo..offo...
-            ...oFFo..oFFo...
             ....oo....oo....
             ''', '''
-            ....okKo.okKo...
-            ...offo..okKo...
-            ...offo..oFFo...
-            ....oo....oo....
+            ....okKo.oFFo...
+            ...offo...oo....
+            ....oo..........
             '''],
         'up': ['''
             ....okKo.okKo...
-            ....okKo.okKo...
             ...offo..offo...
-            ...oFFo..oFFo...
             ....oo....oo....
             ''', '''
-            ....okKo.okKo...
-            ...offo..okKo...
-            ...offo..oFFo...
-            ....oo....oo....
+            ....okKo.oFFo...
+            ...offo...oo....
+            ....oo..........
             '''],
         'left': ['''
             ......okKo......
-            ......okKo......
-            .....offfo......
-            .....oFFFo......
-            ......ooo.......
+            .....offfFo.....
+            ......oooo......
             ''', '''
-            .....okoKo......
-            ....okoooKo.....
-            ...offo..oFo....
-            ...ooo...oFo....
-            ..........o.....
+            .....okookKo....
+            ....offo..oFFo..
+            .....oo....oo...
             ''', '''
+            .....oKookko....
+            ....oFFo.offo...
+            .....oo...oo....
+            '''],
+    },
+    'kid': {
+        'down': ['''
+            ....osKo.osKo...
+            ....offo.offo...
+            .....oo...oo....
+            ''', '''
+            ....osKo.oFFo...
+            ....offo..oo....
+            .....oo.........
+            '''],
+        'up': ['''
+            ....osKo.osKo...
+            ....offo.offo...
+            .....oo...oo....
+            ''', '''
+            ....osKo.oFFo...
+            ....offo..oo....
+            .....oo.........
+            '''],
+        'left': ['''
             ......okKo......
-            ......oKko......
-            .....offKo......
-            .....oFFFo......
-            ......ooo.......
+            .....offfFo.....
+            ......oooo......
+            ''', '''
+            .....okookKo....
+            ....offo..oFFo..
+            .....oo....oo...
+            ''', '''
+            .....oKookko....
+            ....oFFo.offo...
+            .....oo...oo....
             '''],
     },
 }
@@ -1494,46 +1515,56 @@ def parse16(text):
     return rows
 
 
-def frame_rows(head, body, legs, stand_rows, bob, mirror_legs=False, coat=0):
-    """Compose a 16x32 frame (list of 32 strings). Head directly above body,
-    body directly above the standing legs; walking frames bob 1px down."""
-    canvas = [['.'] * 16 for _ in range(32)]
+def frame_rows(head, body, legs, stand_rows, bob, mirror_lower=False, coat=0, body_stand_rows=None):
+    """Compose a 16x16 frame (list of 16 strings). Standing anchors feet at
+    y=14..15; walk frames bob head+body down 1px with swinging arms & stride."""
+    canvas = [['.'] * 16 for _ in range(16)]
     leg_rows = parse16(legs)
-    if mirror_legs:
-        leg_rows = [r[::-1] for r in leg_rows]
     body_rows = parse16(body)
     head_rows = parse16(head)
+    if mirror_lower:
+        leg_rows = [r[::-1] for r in leg_rows]
+        body_rows = [r[::-1] for r in body_rows]
 
     def stamp(rows, y0):
         for i, r in enumerate(rows):
             for x, ch in enumerate(r):
-                if ch != '.' and 0 <= y0 + i < 32:
+                if ch != '.' and 0 <= y0 + i < 16:
                     canvas[y0 + i][x] = ch
-    stamp(leg_rows, 32 - len(leg_rows))
-    yb = 32 - stand_rows - len(body_rows) + coat + (1 if bob else 0)
+
+    bs = body_stand_rows if body_stand_rows is not None else len(body_rows)
+    yb_stand = 16 - stand_rows - (bs - coat)
+    yb = yb_stand + (1 if bob else 0)
+    yh = yb - len(head_rows)
+    stamp(leg_rows, 16 - len(leg_rows))
     stamp(body_rows, yb)
-    stamp(head_rows, yb - len(head_rows))
+    stamp(head_rows, yh)
     return [''.join(r) for r in canvas]
 
 
 def char_frames(ch):
-    """9 frames of 32 strings for a character definition dict."""
+    """9 frames of 16 strings (16x16) for a character definition dict."""
     legs = LEGS[ch.get('legs', 'pants')]
     frames = []
+    cz = ch.get('coat', 0)
     for d in ('down', 'up', 'left'):
         head, body = ch['head_' + d], ch['body_' + d]
         L = legs[d]
         n = len(parse16(L[0]))
-        bw = ch.get('body_%s_walk' % d, body)
-        cz = ch.get('coat', 0)
-        frames.append(frame_rows(head, body, L[0], n, False, coat=cz))
+        bs = len(parse16(body))
+        bw = ch.get('body_%s_walk' % d)
+        if bw is None:
+            bw_rows = parse16(body)[:3]
+            bw = '\n'.join(bw_rows)
+        bw2 = ch.get('body_%s_walk2' % d, bw)
+        frames.append(frame_rows(head, body, L[0], n, False, coat=cz, body_stand_rows=bs))
         if d == 'left':
-            frames.append(frame_rows(head, bw, L[1], n, True, coat=cz))
-            frames.append(frame_rows(head, bw, L[2], n, True, coat=cz))
+            frames.append(frame_rows(head, bw, L[1], n, True, coat=cz, body_stand_rows=bs))
+            frames.append(frame_rows(head, bw2, L[2], n, True, coat=cz, body_stand_rows=bs))
         else:
-            frames.append(frame_rows(head, bw, L[1], n, True, coat=cz))
-            frames.append(frame_rows(head, bw, L[1], n, True, mirror_legs=True,
-                                     coat=cz))
+            frames.append(frame_rows(head, bw, L[1], n, True, coat=cz, body_stand_rows=bs))
+            frames.append(frame_rows(head, bw, L[1], n, True, mirror_lower=True,
+                                     coat=cz, body_stand_rows=bs))
     return frames
 
 
@@ -1549,13 +1580,10 @@ CHARACTERS.append({
             ('f', 'R'), ('F', 'o')],
     'head_down': '''
         .....oooooo.....
-        ....orrwwrRo....
-        ...orrwwwwrRo...
+        ...oorrwwrRoo...
         ..orrrwwwwrrRo..
-        ..orrrrrrrrrRo..
         .oRRRRRRRRRRRRo.
-        .ohhhhhhhhhhhho.
-        .ohkhkkkkkkhkho.
+        .ohhhkkkkkkhhho.
         .ohkkokkkkokKho.
         .ohkkokkkkokKho.
         ..oKkkkkkkkKKo..
@@ -1564,20 +1592,20 @@ CHARACTERS.append({
     'body_down': '''
         ..oojjjwWjjjoo..
         .ojjJjjwWjjJjJo.
-        .ojjJjjwWjjJjJo.
-        .ojjJjjwWjjJJJo.
         .okKoJjwWjJokKo.
-        ..oooJJJJJJooo..
+        ..ooJJppppJJoo..
+    ''',
+    'body_down_walk': '''
+        ..oojjjwWjjjoo..
+        .ojjJjjwWjjJkKo.
+        .okKoJJppJJooo..
     ''',
     'head_up': '''
         .....oooooo.....
-        ....orrrrrRo....
-        ...orrrrrrrRo...
-        ..orrrrrrrrrRo..
+        ...oorrrrrRoo...
         ..orrrrrrrrrRo..
         .oRRRRRwwRRRRRo.
         .ohhhhhhhhhhhho.
-        .ohHhhhhhhhhhho.
         .ohHhhhhhhhhhho.
         .ohhhhhhhhhhhho.
         ..ohhhhhhhhhho..
@@ -1585,33 +1613,41 @@ CHARACTERS.append({
     ''',
     'body_up': '''
         ..ooyyyyyyyyoo..
-        .ojoyyyyyyyyoJo.
-        .ojoyYyyyyYyoJo.
-        .ojoyyyyyyyyoJo.
-        .okoYYYYYYYYoKo.
-        ..ooJJJJJJJJoo..
+        .ojoyyYyyYyyoJo.
+        .okoyyyyyyyyoKo.
+        ..ooYYYYYYYYoo..
+    ''',
+    'body_up_walk': '''
+        ..ooyyyyyyyyoo..
+        .ojoyyYyyYyyoKo.
+        .okoYYYYYYYYoo..
     ''',
     'head_left': '''
         ......ooooo.....
-        .....orrrrRo....
-        ....owwrrrrRo...
-        ...owwwrrrrrRo..
-        ...owwrrrrrrRo..
+        ....owwrrrRo....
+        ...owwwrrrrRo...
         .ooRRRRRRRRRRo..
-        oRRRooooohhhhho.
-        .oookkkkkhhhhho.
-        ...okkkkkkhhhho.
-        ...okokkkkhhho..
-        ..okkkkkkkKhho..
-        ...ooKKkkKKoo...
+        ..oookkkhhhhho..
+        ...okokkhhhhho..
+        ...okokkhhhhho..
+        ...okkkkkkhhHo..
+        ....ooKKKKhoo...
     ''',
     'body_left': '''
-        ....oojjjjooo...
-        ...ojjjjjjoyYo..
-        ...ojjjJjjoyYo..
-        ...ojjjJjjoyYo..
-        ...ojjkKjJoYYo..
-        ....ooJJJJooo...
+        ....oojjjyyoo...
+        ...ojjjJjoyYo...
+        ...ojjkKjoYYo...
+        ....ooJJpooo....
+    ''',
+    'body_left_walk': '''
+        ....oojjjyyoo...
+        ...ojjjjJoyYo...
+        ....ooJjkKYYo...
+    ''',
+    'body_left_walk2': '''
+        ....oojjjyyoo...
+        ...okKjjjoyYo...
+        ....ooJJJoYYo...
     ''',
 })
 
@@ -1620,19 +1656,17 @@ OUT_ = (48, 40, 56)
 SKIN = [('k', (248, 212, 172)), ('K', (216, 160, 120))]
 
 CHARACTERS.append({
-    'name': 'PROFESSOR', 'coat': 2,
+    'name': 'PROFESSOR', 'coat': 1,
     'pal': [('o', OUT_)] + SKIN + [
         ('h', (200, 200, 208)), ('H', (136, 136, 152)), ('w', (248, 248, 248)),
         ('W', (184, 192, 216)), ('s', (104, 168, 104)), ('S', (64, 120, 72)),
         ('p', (160, 108, 68)), ('P', (112, 72, 48)), ('f', (88, 60, 52)),
         ('F', (60, 40, 40))],
     'head_down': '''
-        .....oooooo.....
-        ...oohhhhhhoo...
+        ....oooooooo....
+        ..oohwwhhhhHoo..
         ..ohhhhhhhhhHo..
-        ..ohhhhhhhhhHo..
-        .ohhhhhhhhhhhHo.
-        .ohHhkkkkkkhHHo.
+        .ohhhkkkkkkhHHo.
         .ohkkkkkkkkkkHo.
         .ohkkokkkkokkHo.
         ..okkokkkkokKo..
@@ -1642,19 +1676,19 @@ CHARACTERS.append({
     'body_down': '''
         ..oowwwsswwwoo..
         .owwWwwsSwwWwWo.
-        .owwWwwsSwwWwWo.
-        .owwWwwsSwwWWWo.
         .okKWwwwwwwWkKo.
         ..owwwwowwwWWo..
-        ..owwwwowwwWWo..
-        ..oooooooooooo..
+        ..ooWWWooWWWoo..
+    ''',
+    'body_down_walk': '''
+        ..oowwwsswwwoo..
+        .owwWwwsSwwWkKo.
+        .okKWWWWWWWWoo..
     ''',
     'head_up': '''
-        .....oooooo.....
-        ...oohhhhhhoo...
+        ....oooooooo....
+        ..oohwwhhhhHoo..
         ..ohhhhhhhhhHo..
-        ..ohhhhhhhhhHo..
-        .ohhhhhhhhhhhHo.
         .ohhhhhhhhhhhHo.
         .ohhhhhhhhhhHHo.
         .ohhhhhhhhhhHHo.
@@ -1664,41 +1698,48 @@ CHARACTERS.append({
     ''',
     'body_up': '''
         ..oowwwwwwwwoo..
-        .owwwwwwwwwwWWo.
-        .owWwwwwwwwwWWo.
-        .owWwwwwwwwwWWo.
-        .okWwwwwwwwwWKo.
+        .owwWwwwwwwWWWo.
+        .okKWwwwwwwWKko.
         ..owwwwWwwwwWo..
-        ..owwwwWwwwwWo..
-        ..oooooooooooo..
+        ..ooWWWWWWWWoo..
+    ''',
+    'body_up_walk': '''
+        ..oowwwwwwwwoo..
+        .owwWwwwwwwWKko.
+        .okKWWWWWWWWoo..
     ''',
     'head_left': '''
-        ......ooooo.....
-        ....oohhhhhoo...
+        .....ooooooo....
+        ...oohwwhhhHo...
         ...ohhhhhhhhHo..
-        ...ohhhhhhhhHo..
-        ..ohhhhhhhhhhHo.
-        ..okkkkhhhhhhHo.
-        ..okkkkkhhhhhHo.
-        ..okokkkkhhhHo..
-        .okkkkkkkkhHHo..
-        ..oKkkkkkKKHo...
-        ...ooKKKKKoo....
+        ..okkkhhhhhhHo..
+        ..okkkkkhhhhHo..
+        ..okokkkhhhhHo..
+        ..okokkkhhhHHo..
+        ..oKkkkkkKKHHo..
+        ...ooKKKKKooo...
     ''',
     'body_left': '''
         ....oowwwwoo....
-        ...owwwwwwwWo...
         ...owwWwwwwWo...
-        ...owwWwwwwWo...
-        ...owWkKwwwWo...
-        ...owwwwwwwWo...
+        ...owwkKwwwWo...
         ...owwwwwwWWo...
-        ....oooooooo....
+        ....ooWWWWoo....
+    ''',
+    'body_left_walk': '''
+        ....oowwwwoo....
+        ...owwwwwwwWo...
+        ....oWWwkKWWo...
+    ''',
+    'body_left_walk2': '''
+        ....oowwwwoo....
+        ...okKwwwwwWo...
+        ....ooWWWWWoo...
     ''',
 })
 
 CHARACTERS.append({
-    'name': 'BAKER', 'legs': 'bare', 'coat': 2,
+    'name': 'BAKER', 'legs': 'bare', 'coat': 1,
     'pal': [('o', OUT_)] + SKIN + [
         ('h', (192, 92, 52)), ('H', (132, 56, 40)), ('w', (248, 248, 248)),
         ('W', (192, 196, 216)), ('d', (248, 152, 176)), ('D', (208, 100, 136)),
@@ -1706,12 +1747,8 @@ CHARACTERS.append({
     'head_down': '''
         ......oooo......
         .....ohhhHo.....
-        .....ohhHHo.....
-        ...ooohhhhooo...
-        ..ohhhhhhhhhHo..
-        .ohhhhhhhhhhhHo.
-        .ohhhhhhhhhhhHo.
-        .ohhkkkkkkkkhHo.
+        ..ooohhhhHhooo..
+        .ohhhkkkkkkhhHo.
         .ohkkkkkkkkkkho.
         .ohkkokkkkokkho.
         ..okkokkkkokKo..
@@ -1720,22 +1757,20 @@ CHARACTERS.append({
     ''',
     'body_down': '''
         ..oodwwwwwwdoo..
-        .oddowwwwwwoddo.
-        .oddowwwwwwoDDo.
+        .oddowwwwwwodDo.
         .okKowwwwwwokKo.
-        ..odwwwwwwwwDo..
         ..odwwwWwwwwDo..
-        ..oddddddddDDo..
-        ...oooooooooo...
+        ..ooDDDDDDDDoo..
+    ''',
+    'body_down_walk': '''
+        ..oodwwwwwwdoo..
+        .oddowwwwwwokKo.
+        .okKowwwWWDDoo..
     ''',
     'head_up': '''
         ......oooo......
         .....ohhhHo.....
-        .....ohhHHo.....
-        ...ooohhhhooo...
-        ..ohhhhhhhhhHo..
-        .ohhhhHhhhhhhHo.
-        .ohhhhhHhhhhhHo.
+        ..ooohhhhHhooo..
         .ohhhhhhhhhhhHo.
         .ohhhhhhhhhhHHo.
         .ohhhhhhhhhhHHo.
@@ -1745,37 +1780,43 @@ CHARACTERS.append({
     ''',
     'body_up': '''
         ..ooddddddddoo..
-        .odddddddddddDo.
-        .odddddddddddDo.
-        .okKddwwwwddkKo.
-        ..oddwddwdddDo..
+        .oddddwwwwdddDo.
+        .okKddwddwddkKo.
         ..odddddddddDo..
-        ..oddddddddDDo..
-        ...oooooooooo...
+        ..ooDDDDDDDDoo..
+    ''',
+    'body_up_walk': '''
+        ..ooddddddddoo..
+        .oddddwwwwddkKo.
+        .okKddDDDDDDoo..
     ''',
     'head_left': '''
-        .........oooo...
-        ........ohhhHo..
-        ........ohhHHo..
-        .....ooooohhoo..
-        ....ohhhhhhhho..
-        ...ohhhhhhhhhHo.
-        ..ohkkhhhhhhhHo.
+        ........oooo....
+        .......ohhhHo...
+        ....ooohhhhHHo..
+        ...ohkkhhhhhhHo.
         ..okkkkkhhhhhHo.
-        ..okokkkkhhhhHo.
-        .okkkkkkkkhhHo..
-        ..oKkkkkkKKHo...
-        ...ooKKKKKoo....
+        ..okokkkhhhhhHo.
+        ..okokkkhhhhHo..
+        ..oKkkkkkkhHHo..
+        ...ooKKKKKooo...
     ''',
     'body_left': '''
         ....ooddddoo....
-        ...oddddddddo...
         ...owwwddddDo...
         ...owwkKdddDo...
-        ...owwwwdddDo...
         ...owwwwddDDo...
-        ...oddddddDDo...
-        ....oooooooo....
+        ....ooDDDDoo....
+    ''',
+    'body_left_walk': '''
+        ....ooddddoo....
+        ...owwwddddDo...
+        ....oWWdkKDDoo..
+    ''',
+    'body_left_walk2': '''
+        ....ooddddoo....
+        ...okKwwdddDo...
+        ....ooWDDDDoo...
     ''',
 })
 
@@ -1787,71 +1828,75 @@ CHARACTERS.append({
         ('G', (60, 116, 64)), ('s', (232, 196, 136)), ('S', (192, 148, 96)),
         ('f', (120, 80, 56)), ('p', 'g'), ('P', 'G'), ('F', 'o')],
     'head_down': '''
-        .....oooooo.....
-        ....otttttTo....
+        ....oooooooo....
         ...otttttttTo...
-        ...obbbbbbbbo...
-        .ootttttttttTTo.
+        ..obbbbbbbbbbo..
         otttttttttttttTo
-        .ooookkkkkkoooo.
-        ..owkkkkkkkkwo..
+        .ooowkkkkkkwooo.
         ..owkokkkkokwo..
         ..owwKkkkkKwwo..
         ..owwwwwwwwwWo..
-        ...owwwwwwwWo...
-        ....oowwwWoo....
+        ...oowwwwwWoo...
     ''',
     'body_down': '''
         ..oossgssgssoo..
         .ossSoggggoSsSo.
-        .ossSggggggSsSo.
         .okKoggggggoKko.
-        ..oggggggggGGo..
-        ..oggggggggGGo..
+        ..ooGGGGGGGGoo..
+    ''',
+    'body_down_walk': '''
+        ..oossgssgssoo..
+        .ossSogggggoKko.
+        .okKogGGGGGGoo..
     ''',
     'head_up': '''
-        .....oooooo.....
-        ....otttttTo....
+        ....oooooooo....
         ...otttttttTo...
-        ...obbbbbbbbo...
-        .ootttttttttTTo.
+        ..obbbbbbbbbbo..
         otttttttttttttTo
         .oooowwwwwwoooo.
         ..owwwwwwwwwWo..
-        ..owwwwwwwwwWo..
-        ..oWwwwwwwwWWo..
-        ...oKwwwwwWKo...
-        ....ooKKKKoo....
+        ..owwwwwwwwWWo..
+        ...oWwwwwwWWo...
+        ....ooWWWWoo....
     ''',
     'body_up': '''
         ..oossgssgssoo..
         .ossSoggggoSsSo.
-        .ossSoggggoSsSo.
         .okKggggggggKko.
-        ..oggggggggGGo..
-        ..oggggggggGGo..
+        ..ooGGGGGGGGoo..
+    ''',
+    'body_up_walk': '''
+        ..oossgssgssoo..
+        .ossSoggggggKko.
+        .okKGGGGGGGGoo..
     ''',
     'head_left': '''
-        ......ooooo.....
-        .....otttttTo...
-        ....ottttttTTo..
-        ....obbbbbbbbo..
-        ..oottttttttTTo.
+        .....ooooooo....
+        ....ottttttTo...
+        ...obbbbbbbbbo..
         ottttttttttttTTo
-        .oooookkkwwoooo.
-        ...okkkkkwwwo...
+        .ooookkkwwwoooo.
         ...okokkkwwwo...
         ..okkkkkwwwWo...
-        ...owwwwwwWo....
-        ....oowwwWo.....
+        ...owwwwwwWWo...
+        ....oowwwwWo....
     ''',
     'body_left': '''
         ....oossssoo....
-        ...ossssssSSo...
         ...ogssSSsgGo...
         ...oggskKggGo...
-        ...ogggggggGo...
-        ...ogggggggGo...
+        ....ooGGGGoo....
+    ''',
+    'body_left_walk': '''
+        ....oossssoo....
+        ...ogssSSggGo...
+        ....ooGgkKGGoo..
+    ''',
+    'body_left_walk2': '''
+        ....oossssoo....
+        ...okKssSggGo...
+        ....ooGGGGGoo...
     ''',
 })
 
@@ -1863,10 +1908,8 @@ CHARACTERS.append({
         ('w', (248, 248, 248)), ('W', (192, 196, 212)), ('p', (64, 72, 104)),
         ('P', (40, 44, 68)), ('f', 'w'), ('F', 'W')],
     'head_down': '''
-        ...o..o..o..o...
-        ...ohoohoohoo...
-        ..ohhhhhhhhhho..
-        .ohhHhhhhhHhhho.
+        ...ooo....ooo...
+        ..ohHhoooohHho..
         .ohhhhhhhhhhhho.
         .orrrrrrrrrrrRo.
         .ohkkkkkkkkkkho.
@@ -1878,53 +1921,62 @@ CHARACTERS.append({
     'body_down': '''
         ..oovvwwwwvvoo..
         .okovvvwwvvvoKo.
-        .okKvvvwwvvVokKo
-        .okKovvvvvvVokKo
-        ..oovVVVVVVVoo..
-        ...owwwwwwwWo...
+        .okKovvvvvvVoKo.
+        ..ooVVppppVVoo..
+    ''',
+    'body_down_walk': '''
+        ..oovvwwwwvvoo..
+        .okovvvwwvvVoKo.
+        .okKoVVppVVooo..
     ''',
     'head_up': '''
-        ...o..o..o..o...
-        ...ohoohoohoo...
-        ..ohhhhhhhhhho..
-        .ohhHhhhhhHhhho.
+        ...ooo....ooo...
+        ..ohHhoooohHho..
         .ohhhhhhhhhhhho.
-        .orrrrrrrrrrrRo.
-        .ohhhhhhhhhhhho.
+        .orrrrrRRrrrrRo.
+        .ohhhhhRhhhhhho.
         .ohhhhhhhhhhHho.
-        .ohhhhhhhhhhHho.
+        ..ohhhhhhhhhHo..
         ..oKhhhhhhhhKo..
         ...ooKKKKKKoo...
     ''',
     'body_up': '''
         ..oovvvvvvvvoo..
-        .okovvvvvvvvoKo.
-        .okKvvVvvVvvokKo
-        .okKovvvvvvVokKo
-        ..oovVVVVVVVoo..
-        ...owwwwwwwWo...
+        .okovvVvvVvvvKo.
+        .okKovvvvvvVoKo.
+        ..ooVVppppVVoo..
+    ''',
+    'body_up_walk': '''
+        ..oovvvvvvvvoo..
+        .okovvVvvVvVoKo.
+        .okKoVVppVVooo..
     ''',
     'head_left': '''
-        ....o..o..o.....
-        ....oho.oho.o...
-        ...ohhhohhhoho..
-        ..ohhhhhhhhhhho.
+        ....oooooooo....
+        ...ohHhhhhHho...
         ..ohhhhhhhhhhho.
         .orrrrrrrrrrRRo.
-        ..okkkkkhhhhhho.
-        ..okkkkkkhhhhho.
-        ..okokkkkhhhho..
-        .okkkkkkkkhhHo..
-        ..oKkkkkkKKho...
-        ...ooKKKKKoo....
+        ..okkkkkhhhhhRro
+        ..okokkkhhhhho..
+        ..okokkkhhhhho..
+        ..okkkkkkkhHHo..
+        ...ooKKKKKooo...
     ''',
     'body_left': '''
         ....oovvvvoo....
+        ...ovvkKvvvVo...
+        ...ovvkKvvVVo...
+        ....ooVVpooo....
+    ''',
+    'body_left_walk': '''
+        ....oovvvvoo....
         ...ovvvvvvvVo...
-        ...ovvkKvvvVo...
-        ...ovvkKvvvVo...
-        ...oVVkKVVVVo...
-        ....owwwwwWo....
+        ....ooVvkKVVoo..
+    ''',
+    'body_left_walk2': '''
+        ....oovvvvoo....
+        ...okKvvvvvVo...
+        ....ooVVVVVoo...
     ''',
 })
 
@@ -1937,13 +1989,10 @@ CHARACTERS.append({
         ('P', (48, 48, 60)), ('f', (104, 64, 48)), ('F', (72, 44, 40))],
     'head_down': '''
         .....oooooo.....
-        ....occcccCo....
-        ...occwwccccCo..
-        ..occcwwcccccCo.
-        ..occcccccccCo..
+        ...ooccwwccoo...
+        ..occcwwwwccCo..
         .oCCCCCCCCCCCCo.
-        .ohhhhhhhhhhhho.
-        .ohkkkkkkkkkkho.
+        .ohhhkkkkkkhhho.
         .ohkkokkkkokKho.
         ..okkokkkkokKo..
         ..oKkkkkkkkKKo..
@@ -1952,21 +2001,20 @@ CHARACTERS.append({
     'body_down': '''
         ..oowwwwwwwwoo..
         .owwobBbBbBowWo.
-        .owWobBbBbBoWWo.
         .okKobBbBbBokKo.
-        ..obBbBbBbBbBo..
-        ..obBbBbBbBbBo..
-        ..oooooooooooo..
+        ..ooBbBbBbBboo..
+    ''',
+    'body_down_walk': '''
+        ..oowwwwwwwwoo..
+        .owwobBbBbBokKo.
+        .okKoBbBbBBooo..
     ''',
     'head_up': '''
         .....oooooo.....
-        ....occcccCo....
-        ...occcccccCo...
-        ..occcccccccCo..
+        ...ooccccccCo...
         ..occcccccccCo..
         .oCCCCCCCCCCCCo.
         .ohhhhhhhhhhhho.
-        .ohhhhhhhhhhHho.
         .ohhhhhhhhhhHho.
         ..ohhhhhhhhhHo..
         ..oKhhhhhhhhKo..
@@ -1975,145 +2023,124 @@ CHARACTERS.append({
     'body_up': '''
         ..oowwwwwwwwoo..
         .owwwBwwwwBwwWo.
-        .owWwwBwwBwwWWo.
         .okKwwwBBwwwkKo.
-        ..owwwwBBwwwWo..
-        ..owwwwwwwwwWo..
-        ..oooooooooooo..
+        ..ooWWWWWWWWoo..
+    ''',
+    'body_up_walk': '''
+        ..oowwwwwwwwoo..
+        .owwwBwwwwBwkKo.
+        .okKwwwBBWWWoo..
     ''',
     'head_left': '''
         ......ooooo.....
-        .....occcccCo...
-        ....owwcccccCo..
-        ...owwcccccccCo.
-        ...occcccccccCo.
+        ....owwcccCo....
+        ...owwcccccCo...
         .ooCCCCCCCCCCo..
-        oCCCohhhhhhhhho.
-        .oookkkkhhhhhho.
+        ..oookkkhhhhhho.
+        ...okokkkhhhho..
         ...okokkkhhhho..
         ..okkkkkkkhhHo..
-        ...oKkkkkKKHo...
-        ....ooKKKKoo....
+        ...ooKKKKKooo...
     ''',
     'body_left': '''
         ....oowwwwoo....
         ...obbbwwwwWo...
-        ...oBbbwwwwWo...
-        ...obbkKwwwWo...
-        ...oBbbbwwwWo...
-        ...obbbbwwWWo...
-        ....oooooooo....
+        ...oBbkKwwwWo...
+        ....ooBBbWoo....
+    ''',
+    'body_left_walk': '''
+        ....oowwwwoo....
+        ...obbbwwwwWo...
+        ....ooBbkKWWoo..
+    ''',
+    'body_left_walk2': '''
+        ....oowwwwoo....
+        ...okKbbwwwWo...
+        ....ooBBbWWoo...
     ''',
 })
 
 CHARACTERS.append({
-    'name': 'HEALER', 'legs': 'bare', 'coat': 2,
+    'name': 'HEALER', 'legs': 'bare', 'coat': 1,
     'pal': [('o', OUT_)] + SKIN + [
         ('h', (208, 204, 196)), ('H', (148, 142, 138)), ('w', (240, 232, 208)),
         ('W', (192, 176, 144)), ('r', (240, 148, 48)), ('R', (184, 88, 32)),
         ('f', (120, 84, 60)), ('F', (84, 56, 44))],
     'head_down': '''
-        .....oooooo.....
-        ....owwrrwWo....
-        ...oowwwwwWoo...
+        ....oooooooo....
+        ...owwrrwwWWo...
         ..ohhhhhhhhhHo..
-        .ohhhhhhhhhhhHo.
-        ohhohkkkkkkhHoHo
+        .ohhhkkkkkkhhHo.
         ohhokkkkkkkkoHHo
         ohhokokkkkokoHHo
         .ohokokkkkokoHo.
-        .oHooKkkkkKooHo.
-        ..oo.ooKKoo.oo..
+        .oHoKkkkkkkKoHo.
+        ..oooKKKKKKooo..
     ''',
     'body_down': '''
         ..oowwwwwwwwoo..
-        .owwWwrrwrrWwWo.
         .owwWwrrrrRWwWo.
         .okKWwwrrRwWkKo.
-        ..owwwwwrwwwWo..
         ..owwwwwwwwWWo..
-        ..oWWWWWWWWWWo..
-        ...oooooooooo...
+        ..ooWWWWWWWWoo..
+    ''',
+    'body_down_walk': '''
+        ..oowwwwwwwwoo..
+        .owwWwrrrrRWkKo.
+        .okKWwwrrWWWoo..
     ''',
     'head_up': '''
-        .....oooooo.....
-        ....owwwwwWo....
-        ...oowwwwwWoo...
+        ....oooooooo....
+        ...owwwwwWWWo...
         ..ohhhhhhhhhHo..
         .ohhhhhhhhhhhHo.
         ohhohhhhhhhhHoHo
         ohhohhhhhhhhHoHo
-        ohhohhhhhhhhHoHo
         .ohohhhhhhhhHoo.
-        .oHooKhhhhhKoHo.
-        ..oo.ooKKoo.oo..
+        .oHoKhhhhhhKoHo.
+        ..oooKKKKKKooo..
     ''',
     'body_up': '''
         ..oowwwwwwwwoo..
-        .owwwwwwwwwwWWo.
         .owWwwwrrwwwWWo.
         .okKwwwwwwwwWKo.
-        ..owwwwwwwwwWo..
         ..owwwwwwwwWWo..
-        ..oWWWWWWWWWWo..
-        ...oooooooooo...
+        ..ooWWWWWWWWoo..
+    ''',
+    'body_up_walk': '''
+        ..oowwwwwwwwoo..
+        .owWwwwrrwwwWKo.
+        .okKWWWWWWWWoo..
     ''',
     'head_left': '''
-        ......ooooo.....
-        .....owrrwWo....
-        ....oowwwwWoo...
+        .....ooooooo....
+        ....owrrwwWWo...
         ...ohhhhhhhhHo..
-        ..ohhhhhhhhhhHo.
         ..okkkhhhhhooHo.
         ..okkkkkhhohhHo.
         ..okokkkhhohhHo.
-        .okkkkkkkhoHHo..
+        ..okokkkhhoHHo..
         ..oKkkkkKKHooo..
-        ...ooKKKKoo.....
+        ...ooKKKKooo....
     ''',
     'body_left': '''
         ....oowwwwoo....
         ...owrrwwwwWo...
-        ...owrRwwwwWo...
         ...owwkKwwwWo...
-        ...owwwwwwwWo...
         ...owwwwwwWWo...
-        ...oWWWWWWWWo...
-        ....oooooooo....
+        ....ooWWWWoo....
+    ''',
+    'body_left_walk': '''
+        ....oowwwwoo....
+        ...owrrwwwwWo...
+        ....ooWwkKWWoo..
+    ''',
+    'body_left_walk2': '''
+        ....oowwwwoo....
+        ...okKrrwwwWo...
+        ....ooWWWWWoo...
     ''',
 })
-
-KID_LEGS = {
-    'down': ['''
-        .....okoko......
-        ....offoffo.....
-        ....oFFoFFo.....
-        .....oo.oo......
-        ''', '''
-        .....okoko......
-        ....offokfo.....
-        ....oFFooo......
-        .....oo.........
-        '''],
-    'left': ['''
-        ......okko......
-        .....offfo......
-        .....oFFFo......
-        ......ooo.......
-        ''', '''
-        .....okookko....
-        ....offo.ofFo...
-        ....ooo...oo....
-        ................
-        ''', '''
-        ......okKo......
-        ......ofKo......
-        .....oFFFo......
-        ......ooo.......
-        '''],
-}
-KID_LEGS['up'] = KID_LEGS['down']
-LEGS['kid'] = KID_LEGS
 
 CHARACTERS.append({
     'name': 'KID', 'legs': 'kid',
@@ -2122,10 +2149,8 @@ CHARACTERS.append({
         ('Y', (216, 160, 40)), ('s', (80, 120, 208)), ('S', (48, 80, 160)),
         ('f', (232, 72, 64)), ('F', (160, 44, 48))],
     'head_down': '''
-        ....o.oo.o......
-        ...ohohhohoo....
-        ..ohhhhhhhhHo...
-        ..ohhhhhhhhhHo..
+        ....oooooooo....
+        ..oohhhhhhHhoo..
         ..ohhkhhkhhhHo..
         ..ohkkkkkkkkho..
         ..ohkokkkokKHo..
@@ -2134,17 +2159,19 @@ CHARACTERS.append({
         ....ooKKKKoo....
     ''',
     'body_down': '''
-        ...ooyyyyyoo....
-        ..okoyyyyyYoko..
+        ...ooyyyyyyoo...
+        ..okoyyyyyYoKo..
         ..okoyyyyYYoKo..
-        ...osssssSSo....
-        ...ossSossSo....
+        ...oosssssSoo...
+    ''',
+    'body_down_walk': '''
+        ...ooyyyyyyoo...
+        ..oyyyyyyYoKoo..
+        ..okoyyssSSoo...
     ''',
     'head_up': '''
-        ....o.oo.o......
-        ...ohohhohoo....
-        ..ohhhhhhhhHo...
-        ..ohhhhhhhhhHo..
+        ....oooooooo....
+        ..oohhhhhhHhoo..
         ..ohhhhhhhhhHo..
         ..ohhhhhhhhhHo..
         ..ohhhhhhhhHHo..
@@ -2153,30 +2180,41 @@ CHARACTERS.append({
         ....ooKKKKoo....
     ''',
     'body_up': '''
-        ...ooyyyyyoo....
-        ..okoyyyyyYoko..
+        ...ooyyyyyyoo...
+        ..okoyyyyyYoKo..
         ..okoyyyyYYoKo..
-        ...osssssSSo....
-        ...ossSossSo....
+        ...oosssssSoo...
+    ''',
+    'body_up_walk': '''
+        ...ooyyyyyyoo...
+        ..oyyyyyyYoKoo..
+        ..okoyyssSSoo...
     ''',
     'head_left': '''
-        .....o.o.oo.....
-        ....ohohohhoo...
-        ...ohhhhhhhhHo..
-        ...ohhhhhhhhhHo.
-        ...okkhhhhhhhHo.
-        ...okkkkkhhhhHo.
+        .....ooooooo....
+        ...ohhhhhhhHo...
+        ...okkhhhhhhHo..
+        ...okkkkkhhhHo..
         ...okokkkhhhHo..
-        ..okkkkkkkhHHo..
+        ...okokkkhhHHo..
         ...oKkkkkKKHo...
         ....ooKKKKoo....
     ''',
     'body_left': '''
-        .....ooyyyo.....
-        ....oyyyyyYo....
+        .....ooyyyoo....
         ....oyykKyYo....
-        ....ossssSSo....
+        ....oyyyyyYo....
         .....osssSo.....
+    ''',
+    'body_left_walk': '''
+        .....ooyyyoo....
+        ....oyyyyyYo....
+        .....oYykKSoo...
+    ''',
+    'body_left_walk2': '''
+        .....ooyyyoo....
+        ....okKyyyYo....
+        .....ooYssSo....
     ''',
 })
 
@@ -2227,12 +2265,12 @@ def char_palette(ch):
 
 
 def char_gfx(ch):
-    """Returns (frames: 9 x 8 tiles x 8 u32, palette)."""
+    """Returns (frames: 9 x 4 tiles x 8 u32, palette)."""
     idx, pal = char_palette(ch)
     frames = []
     for rows in char_frames(ch):
         tiles = []
-        for ty in range(4):
+        for ty in range(2):
             for tx in range(2):
                 t = []
                 for y in range(8):
@@ -2248,12 +2286,12 @@ def char_gfx(ch):
 
 def render_characters(path, chars, item=None):
     S = 4
-    cw, chh = 20, 36
+    cw, chh = 20, 20
     extra = 20 if item else 0
     cv = Canvas(9 * cw + 4, len(chars) * chh + 4 + extra, c15_to_rgb(c15(C['g_base'])))
     for r, (frames, pal) in enumerate(chars):
         for f in range(9):
-            cv.sprite(frames[f], pal, 4 + f * cw, 4 + r * chh, 2, 4)
+            cv.sprite(frames[f], pal, 4 + f * cw, 4 + r * chh, 2, 2)
     if item:
         cv.sprite(item[0], item[1], 4, 4 + len(chars) * chh, 2, 2)
     cv.save(path, S)
@@ -2373,7 +2411,7 @@ def lint_objects(sets, dec):
             lint_image(img, ground_cols, '%s overlay terrain %s' % (sname, n))
         for d in dec['kinds']:
             if (sname, d.name) in dec['defs'] and not getattr(d, 'ground_ok', False):
-                lint_image(d.frames[0], ground_cols, '%s decor %s' % (sname, d.name))
+                lint_image(dec['art'][(sname, d.name)].frames[0], ground_cols, '%s decor %s' % (sname, d.name))
 
 
 def ground_meta(tsout, name):
@@ -2483,7 +2521,7 @@ def render_map_sample(tsout, dec, sname, rows, key, stamps, decor, path, sprites
             else:
                 cv.meta(tiles, pals, ents, (dx + cx) * 16, (dy + cy) * 16, transparent=True)
     for (gfx, pal, px, py, fl) in sprites:
-        cv.sprite(gfx, pal, px, py, 2, 4, hflip=fl)
+        cv.sprite(gfx, pal, px, py - 2, 2, 2, hflip=fl)
     for y in range(H):
         for x in range(W):
             k = key.get(grid[y][x])
@@ -2664,6 +2702,30 @@ def emit_tileset(o, out, docs):
                 o.append('        },')
             o.append('    },')
         o.append('};')
+    if out.get('masses'):
+        ids = {nm: i for i, nm in enumerate(out['terrain'])}
+        mass_of = [0] * len(out['meta_b'])
+        pieces, picks = [], []
+        for gi, m in enumerate(out['masses']):
+            for nm in m['members']:
+                mass_of[ids[nm]] = gi + 1
+            base = len(pieces)
+            pieces.extend(m['pieces'])
+            picks.append([base + p for p in m['pick']])
+        o.append('static const u8 %s_mass_of[MT_%s_COUNT] = {' % (prefix, PREFIX))
+        o.append('    ' + ', '.join(str(b) for b in mass_of) + ',')
+        o.append('};')
+        o.append('static const u16 %s_mass_pick[%d][256] = {' % (prefix, len(picks)))
+        for gi, pk in enumerate(picks):
+            o.append('    { /* %s */' % out['masses'][gi]['group'])
+            for r in range(0, 256, 16):
+                o.append('        ' + ', '.join(str(v) for v in pk[r:r + 16]) + ',')
+            o.append('    },')
+        o.append('};')
+        o.append('static const u16 %s_mass_meta[%d][4] = {' % (prefix, len(pieces)))
+        for e in pieces:
+            o.append('    {0x%04X, 0x%04X, 0x%04X, 0x%04X},' % tuple(e))
+        o.append('};')
     # tile animations: one flat block of frames x count tiles each
     anim_rows = []
     for k, (first, frames, period) in enumerate(out['anims']):
@@ -2727,7 +2789,11 @@ def emit_tileset_table(o, sets):
             n, len(out['anims']), n, out['legend_default'], out['oob'], out['ground_default'], bdc,
             ('&%s_elev' % n) if 'elev' in out else '0'))
         if out['blends']:
-            o.append('        %s_blend_of, %s_blend_outer, %s_blend_quads },' % (n, n, n))
+            o.append('        %s_blend_of, %s_blend_outer, %s_blend_quads,' % (n, n, n))
+        else:
+            o.append('        0, 0, 0,')
+        if out.get('masses'):
+            o.append('        %s_mass_of, %s_mass_pick, %s_mass_meta },' % (n, n, n))
         else:
             o.append('        0, 0, 0 },')
     o.append('};')
@@ -2750,11 +2816,11 @@ def viewer_pages(sname, out, dec):
     """-> list of pages: dict(w, h, cells, ground, decor[(kind, x, y)], name)."""
     ids = out['ids']
     grounds = [i for i, f in enumerate(out['mflags']) if f & MF_GROUND][:3] or [out['ground_default']]
-    overlay = [i for i, f in enumerate(out['mflags']) if f & MF_OVERLAY]
+    overlay = [i for i, f in enumerate(out['mflags']) if f & MF_OVERLAY and i < len(out['terrain'])]
     plain = [i for i, n in enumerate(out['terrain'])
              if not (out['mflags'][i] & MF_OVERLAY)]
     kinds = [d for d in dec['kinds'] if (sname, d.name) in dec['defs']]
-    budget = 512 - len(out['ts'].tiles)
+    budget = 768 - min(len(out['ts'].tiles), 512)
     # split decor into pages that fit the scene tile budget
     decor_pages, cur, used = [], [], 0
     for d in kinds:
@@ -2932,6 +2998,14 @@ def write_header(sets, dec, chars, item, emotes, path):
     A('     * group the metatile is the surrounding ground of (edges fade into it) */')
     A('    const u8 *blend_of, *blend_outer;')
     A('    const u16 (*blend_q)[2][4][5];     /* [group][edge set][quadrant][variant], variant 0 unused */')
+    A('    /* masses (field.c mass_quads), 0 when the tileset has none: overlay')
+    A('     * cells of one group (a forest of TREE_TOP / TREE_BOTTOM) are drawn')
+    A('     * as one canopy: mass_of = group + 1 of each metatile; the piece of')
+    A('     * a cell comes from its eight neighbours (bits N NE E SE S SW W NW,')
+    A('     * set = same group or beyond the map) */')
+    A('    const u8 *mass_of;')
+    A('    const u16 (*mass_pick)[256];       /* [group][neighbour mask] -> piece */')
+    A('    const u16 (*mass_meta)[4];         /* piece -> overlay entries (TL, TR, BL, BR) */')
     A('} TilesetDef;')
     A('')
     DOCS = {'town': TOWN_TERRAIN_DOC, 'wild': terrain_wild.WILD_TERRAIN_DOC,
@@ -2996,13 +3070,13 @@ def write_header(sets, dec, chars, item, emotes, path):
     A('')
     # ---------------- characters
     A('/* ================================================================ */')
-    A('/* Overworld people: 16x32 OBJ, 9 frames x 8 tiles (2x4, row-major).  */')
+    A('/* Overworld people: 16x16 OBJ, 9 frames x 4 tiles (2x2, row-major).  */')
     A('/* Frames: 0 down, 1-2 down walk, 3 up, 4-5 up walk, 6 left, 7-8 left */')
     A('/* walk. Right = h-flipped left frames. Cycle: stand, a, stand, b.    */')
     A('/* ================================================================ */')
     A('#define CHAR_COUNT %d' % len(chars))
     A('enum { ' + ', '.join('CHR_%s' % c['name'] for c in CHARACTERS) + ' };')
-    A('static const u32 char_gfx[CHAR_COUNT][9][8 * 8] = {')
+    A('static const u32 char_gfx[CHAR_COUNT][9][4 * 8] = {')
     for ci, (frames, pal) in enumerate(chars):
         A('  { /* %s */' % CHARACTERS[ci]['name'])
         for f in frames:

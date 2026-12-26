@@ -24,6 +24,7 @@ OUT = os.path.join(ROOT, 'docs', 'images')
 WORK = os.path.join(ROOT, 'build', 'media')
 SHOT = os.path.join(ROOT, 'build', 'shot')
 ROM = os.path.join(ROOT, 'game.gba')
+MEDIA_SCALE = None
 sys.path.insert(0, os.path.join(ROOT, 'tools'))
 import make_gif  # noqa: E402
 
@@ -121,12 +122,15 @@ def demo_save(name, map_name, x, y, calm=False, low=False, extra=()):
 def run(script, save=None):
     path = os.path.join(WORK, 'script.txt')
     open(path, 'w').write('\n'.join(script.lines) + '\n')
-    args = [SHOT, ROM, 'script.txt'] + ([save] if save else [])
+    scale_args = ['--scale', str(MEDIA_SCALE)] if MEDIA_SCALE is not None else []
+    args = [SHOT] + scale_args + [ROM, 'script.txt'] + ([save] if save else [])
     subprocess.check_call(args, cwd=WORK, stdout=subprocess.DEVNULL)
 
 
 def gif(prefix, out, delay=5, scale=2):
     """prefix: one recording, or a list of them played one after another."""
+    if MEDIA_SCALE is not None:
+        scale = MEDIA_SCALE
     frames = []
     for p in ([prefix] if isinstance(prefix, str) else prefix):
         frames += sorted(glob.glob(os.path.join(WORK, p + '_[0-9][0-9][0-9][0-9].png')))
@@ -397,8 +401,8 @@ def clip_heron_fog():
 
 def clip_mistfen_fog():
     # The lantern crest opens a path; fog lifting also requires field visuals.
-    record_route('mist_fog', 'MISTFEN', 23, 52, extra=('front-dream',), travel='RIGHT')
-    record_route('mist_clear', 'MISTFEN', 23, 52, extra=('front-clear', 'mist-lifted'), travel='RIGHT')
+    record_route('mist_fog', 'MISTFEN', 24, 55, extra=('front-dream',), travel='UP')
+    record_route('mist_clear', 'MISTFEN', 24, 55, extra=('front-clear', 'mist-lifted'), travel='UP')
     require_fog_visuals()
     assert_route_change('mist_fog', 'mist_clear', min_pixels=4000)
     gif(['mist_fog', 'mist_clear'], 'routes/mistfen-fog.gif')
@@ -679,14 +683,29 @@ CLIPS = {
 
 
 def main(argv):
+    global MEDIA_SCALE
+    clips = []
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a == '--scale' and i + 1 < len(argv):
+            MEDIA_SCALE = max(1, int(argv[i + 1]))
+            i += 2
+        elif a.startswith('--scale='):
+            MEDIA_SCALE = max(1, int(a.split('=', 1)[1]))
+            i += 1
+        else:
+            clips.append(a)
+            i += 1
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(WORK, exist_ok=True)
-    for name in (argv or CLIPS):
+    for name in (clips or CLIPS):
         print('--', name)
         CLIPS[name]()
-    if not argv:
+    if not clips:
+        gal_scale = str(MEDIA_SCALE if MEDIA_SCALE is not None else 1)
         subprocess.check_call([sys.executable, os.path.join(ROOT, 'tools', 'render_gallery.py'),
-                               os.path.join(OUT, 'kin.png'), '--scale', '1'])
+                               os.path.join(OUT, 'kin.png'), '--scale', gal_scale])
 
 
 if __name__ == '__main__':

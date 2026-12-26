@@ -367,9 +367,9 @@
   "title": "Interior - homes, shops, halls",
   "replaces": "interior",
   "entries": 104,
-  "unique_tiles8": 691,
+  "unique_tiles8": 687,
   "terrain_tiles8": 61,
-  "object_tiles8": 630,
+  "object_tiles8": 626,
   "banks": 8,
   "colours": 54,
   "variants": [

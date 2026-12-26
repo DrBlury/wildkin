@@ -72,6 +72,9 @@ static void rearm(void)
     a->status = d->status = STATUS_NONE;
     for (int s = 0; s < 2; s++) {
         battle.flinch[s] = 0;
+        battle.guard[s] = 0;
+        battle.guard_streak[s] = 0;
+        battle.hit_this_turn[s] = 0;
         for (int i = 0; i < STAT_COUNT; i++) battle.stages[s][i] = 0;
     }
     battle.ev_count = 0;
@@ -150,8 +153,10 @@ static void test_move_table(void)
         }
         line = nl + 1;
     }
-    CHECK(rows == MOVE_COUNT - M_BONE_RATTLE, "the doc lists exactly the new moves");
-    CHECK(ok, "every new move's type, class, power, accuracy and uses match the doc");
+    CHECK(rows == M_FERAL_CLAW - M_BONE_RATTLE, "the doc lists all original expansion moves");
+    CHECK(MOVE_COUNT == 260 && MOVE_COUNT - M_FERAL_CLAW == 130,
+          "130 brand-new moves added on top of 130 existing -> 260 learnable moves");
+    CHECK(ok, "every original expansion move's type, class, power, accuracy and uses match the doc");
 
     /* the 18x18 chart equals the doc's block */
     char *chart = strstr(doc, "          Be Bl Ti");
@@ -373,6 +378,120 @@ static void test_effects(void)
         if (!status_immune(&m, STATUS_PSN)) immune = 0;
     }
     CHECK(immune, "HOLLOW and METAL kin can't be poisoned");
+    battle.ev_count = 0;
+
+    /* ---- new tactical effects (130-move expansion) ---- */
+    /* EF_GUARD (plain, thorny, mirror) + EF_PIERCE breaking guard & DEF boosts */
+    bout(SP_FLARIX, 40, SP_PRICKLET, 70);
+    rearm();
+    battle.guard_streak[SIDE_ENEMY] = 0;
+    use_move(SIDE_ENEMY, M_HUNKER_DOWN);
+    CHECK(battle.guard[SIDE_ENEMY] == 1, "HUNKER DOWN sets plain guard");
+    int hp_before = battle.team[0].hp;
+    use_move(SIDE_ALLY, M_BONK);
+    CHECK(battle.team[0].hp == hp_before, "plain guard blocks normal attacks");
+    use_move(SIDE_ALLY, M_GUARD_BREAK);
+    CHECK(battle.team[0].hp < hp_before, "EF_PIERCE breaks straight through EF_GUARD");
+
+    rearm();
+    battle.guard_streak[SIDE_ENEMY] = 0;
+    use_move(SIDE_ENEMY, M_BRIAR_GUARD);
+    int ally_hp0 = party[0].hp;
+    use_move(SIDE_ALLY, M_BONK);
+    CHECK(battle.team[0].hp == battle.team[0].max_hp && party[0].hp < ally_hp0,
+          "thorny guard blocks the blow and damages physical attackers");
+
+    rearm();
+    battle.guard_streak[SIDE_ENEMY] = 0;
+    use_move(SIDE_ENEMY, M_MIRROR_WARD);
+    use_move(SIDE_ALLY, M_BONK);
+    CHECK(battle.team[0].hp == battle.team[0].max_hp && battle.stages[SIDE_ENEMY][STAT_SPD] == 1,
+          "mirror guard blocks the blow and raises the defender's WILL");
+
+    /* EF_PIERCE ignores positive DEF stages + always-crit variant (ION LANCE / STAR LANCE) */
+    rearm();
+    battle.stages[SIDE_ENEMY][STAT_DEF] = 4;
+    int pierce_hi = calc_damage(&party[0], battle.stages[0], &battle.team[0], battle.stages[1], M_GUARD_BREAK, 0, 100).damage;
+    battle.stages[SIDE_ENEMY][STAT_DEF] = 0;
+    int pierce_zero = calc_damage(&party[0], battle.stages[0], &battle.team[0], battle.stages[1], M_GUARD_BREAK, 0, 100).damage;
+    CHECK(pierce_hi == pierce_zero && pierce_hi > 0, "EF_PIERCE ignores foe's positive DEF stages");
+    rearm();
+    use_move(SIDE_ALLY, M_STAR_LANCE);
+    int saw_crit = 0;
+    for (int e = 0; e < battle.ev_count; e++)
+        if (battle.ev[e].type == EV_ANIM && (battle.ev[e].b & HITF_CRIT)) saw_crit = 1;
+    CHECK(saw_crit, "STAR LANCE (EF_PIERCE param 1) always lands a perfect strike");
+
+    /* EF_CLEANSE cures status, resets negative stages, and heals */
+    rearm();
+    party[0].status = STATUS_PSN;
+    battle.stages[SIDE_ALLY][STAT_ATK] = -2;
+    battle.stages[SIDE_ALLY][STAT_DEF] = 2;
+    party[0].hp = party[0].max_hp / 2;
+    int hp_pre = party[0].hp;
+    use_move(SIDE_ALLY, M_SHAKE_OFF);
+    CHECK(party[0].status == STATUS_NONE && battle.stages[SIDE_ALLY][STAT_ATK] == 0 &&
+          battle.stages[SIDE_ALLY][STAT_DEF] == 2 && party[0].hp > hp_pre,
+          "EF_CLEANSE cures status, clears negative stages, keeps boosts, and heals");
+
+    /* EF_REVENGE doubles damage if user was hit earlier this turn */
+    rearm();
+    battle.hit_this_turn[SIDE_ALLY] = 0;
+    use_move(SIDE_ALLY, M_HEAVY_STOMP);
+    int normal_dmg = battle.team[0].max_hp - battle.team[0].hp;
+    rearm();
+    battle.hit_this_turn[SIDE_ALLY] = 1;
+    use_move(SIDE_ALLY, M_HEAVY_STOMP);
+    int revenge_dmg = battle.team[0].max_hp - battle.team[0].hp;
+    CHECK(revenge_dmg >= normal_dmg * 3 / 2, "EF_REVENGE deals doubled damage after taking a hit");
+
+    /* EF_EXECUTION doubles power at <= 50% foe HP */
+    rearm();
+    battle.team[0].hp = battle.team[0].max_hp;
+    int exec_full = calc_damage(&party[0], 0, &battle.team[0], 0, M_APEX_FANG, 0, 100).damage;
+    battle.team[0].hp = battle.team[0].max_hp / 2;
+    int exec_half = calc_damage(&party[0], 0, &battle.team[0], 0, M_APEX_FANG, 0, 100).damage;
+    CHECK(exec_half >= exec_full * 2 - 2, "EF_EXECUTION doubles power at half HP or less");
+
+    /* EF_STAT_SCALE: DEF-scaling, user boosts, foe boosts */
+    rearm();
+    party[0].stat[STAT_ATK] = 50;
+    party[0].stat[STAT_DEF] = 120;
+    int def_dmg = calc_damage(&party[0], 0, &battle.team[0], 0, M_BODY_PRESS, 0, 100).damage;
+    party[0].stat[STAT_DEF] = 50;
+    int low_def_dmg = calc_damage(&party[0], 0, &battle.team[0], 0, M_BODY_PRESS, 0, 100).damage;
+    CHECK(def_dmg > low_def_dmg * 2 - 2, "EF_STAT_SCALE(0) uses DEFENSE instead of ATTACK");
+    int res0 = calc_damage(&party[0], battle.stages[0], &battle.team[0], battle.stages[1], M_RESONANCE, 0, 100).damage;
+    battle.stages[SIDE_ALLY][STAT_DEF] = 2;
+    battle.stages[SIDE_ALLY][STAT_SPE] = 2;
+    int res4 = calc_damage(&party[0], battle.stages[0], &battle.team[0], battle.stages[1], M_RESONANCE, 0, 100).damage;
+    CHECK(res4 > res0 * 2, "EF_STAT_SCALE(1) scales with user's positive stat boosts");
+    battle.stages[SIDE_ALLY][STAT_DEF] = battle.stages[SIDE_ALLY][STAT_SPE] = 0;
+    Monster rock_foe = monster_make(SP_GOLEMIT, 70);
+    int hub0 = calc_damage(&party[0], battle.stages[0], &rock_foe, battle.stages[1], M_FOUL_SNARE, 0, 100).damage;
+    battle.stages[SIDE_ENEMY][STAT_ATK] = 3;
+    int hub3 = calc_damage(&party[0], battle.stages[0], &rock_foe, battle.stages[1], M_FOUL_SNARE, 0, 100).damage;
+    CHECK(hub3 > hub0 * 3 / 2, "EF_STAT_SCALE(2) punishes foe's positive stat boosts");
+
+    /* EF_SIPHON_STAT, EF_RISK_BOOST, EF_DISPEL */
+    rearm();
+    use_move(SIDE_ALLY, M_STATIC_SIPHON);
+    CHECK(battle.stages[SIDE_ENEMY][STAT_SPE] == -1 && battle.stages[SIDE_ALLY][STAT_SPE] == 1,
+          "EF_SIPHON_STAT steals a stat stage from the foe");
+    rearm();
+    use_move(SIDE_ALLY, M_STOKE_FIRE);
+    CHECK(battle.stages[SIDE_ALLY][STAT_ATK] == 2 && battle.stages[SIDE_ALLY][STAT_SPA] == 2 &&
+          battle.stages[SIDE_ALLY][STAT_DEF] == -1 && battle.stages[SIDE_ALLY][STAT_SPD] == -1,
+          "EF_RISK_BOOST sharply boosts offense while dropping defenses");
+    battle.stages[SIDE_ENEMY][STAT_ATK] = 3;
+    use_move(SIDE_ALLY, M_CLEAR_RIME);
+    CHECK(battle.stages[SIDE_ALLY][STAT_ATK] == 0 && battle.stages[SIDE_ENEMY][STAT_ATK] == 0,
+          "EF_DISPEL(1) resets every active battler's stat stages");
+    battle.stages[SIDE_ENEMY][STAT_DEF] = 4;
+    battle.stages[SIDE_ALLY][STAT_ATK] = 2;
+    use_move(SIDE_ALLY, M_PULSE_BARK);
+    CHECK(battle.stages[SIDE_ENEMY][STAT_DEF] == 0 && battle.stages[SIDE_ALLY][STAT_ATK] == 2,
+          "EF_DISPEL(0) wipes only the target's stat stages");
     battle.ev_count = 0;
 }
 
@@ -620,6 +739,84 @@ static void test_speed(void)
     anim_clear();
 }
 
+static void test_aud06_aud09_aud12_single(void)
+{
+    /* AUD-06: money cap unified to 9999999 */
+    bout(SP_FLARIX, 20, SP_NIBBIT, 5);
+    money = 1500000;
+    battle.ev_count = 0;
+    bev_push(EV_MONEY, 0, 5000, 0);
+    battle_play();
+    battle_events_update();
+    CHECK(money == 1505000, "winning a bout above 1,000,000c never truncates money to 999,999c");
+    money = 9999900;
+    battle.ev_count = 0;
+    bev_push(EV_MONEY, 0, 500, 0);
+    battle_play();
+    battle_events_update();
+    CHECK(money == 9999999, "battle prize money clamps cleanly at 9999999c");
+
+    /* AUD-09: single blackout dialog on BR_LOSE */
+    bout(SP_FLARIX, 20, SP_NIBBIT, 5);
+    field_enter_map(MAP_LUMEN_HEARTH, 5, 5, DIR_UP);
+    hearth_rest();
+    field_enter_map(MAP_TOWN, 6, 8, DIR_DOWN);
+    dialog_clear();
+    party[0].hp = 1;
+    battle.result = BR_LOSE;
+    battle_exit();
+    CHECK(dialog_count == 1 && cur_map == MAP_LUMEN_HEARTH &&
+          party[0].hp == party[0].max_hp && game_mode == MODE_FIELD,
+          "blackout loss warps to Hearth, heals party, and emits exactly one dialog");
+    dialog_clear();
+
+    /* AUD-12: EV_LANTERN supports all LK_* palettes + BAGCTX_BATTLE lantern guard */
+    bout(SP_FLARIX, 20, SP_NIBBIT, 5);
+    CHECK(can_use_lantern(), "wild solo bout allows offering lanterns");
+    battle.ev_count = 0;
+    bev_push(EV_LANTERN, SIDE_ENEMY, 0, battle_lantern_kind(ITEM_BONE_LANTERN));
+    bev_run(&battle.ev[0]);
+    CHECK(battle.lantern_kind == LK_BONE, "EV_LANTERN preserves full LK_COUNT palette range");
+    battle.ev_count = 0;
+
+    static const TrainerTeam t = {
+        .name = "TEST", .count = 1, .species = { SP_NIBBIT }, .level = { 5 }, .prize = 50,
+    };
+    battle_start_trainer_team(&t);
+    CHECK(!can_use_lantern(), "warden bout forbids offering lanterns");
+    bag[ITEM_LANTERN] = 3;
+    bag_screen_open(BAGCTX_BATTLE);
+    bag_use(ITEM_LANTERN);
+    CHECK(game_mode == MODE_BAG && bscr.state == BS_DIALOG && bag[ITEM_LANTERN] == 3,
+          "BAGCTX_BATTLE rejects IK_LANTERN cleanly in bag_use during warden bouts");
+    dialog_clear();
+    game_mode = MODE_FIELD;
+}
+
+static void test_shop_dialog_cb(int c)
+{
+    if (c == 0) shop_open();
+}
+
+static void test_g1_02_dialog_shop_bottom_preserved(void)
+{
+    fresh_game();
+    dlg_ask("Browse goods?", YES_NO, 2, test_shop_dialog_cb);
+    for (int f = 0; f < 120 && dialog_phase != 2; f++) step((f & 1) ? KEY_A : 0);
+    CHECK(dialog_phase == 2, "dlg_ask reaches choice phase");
+    tap(KEY_A);
+    CHECK(game_mode == MODE_SHOP, "choosing YES opens shop");
+    u32 bottom_nonzero = 0;
+    for (int row = 14; row < 20; row++)
+        for (int col = 0; col < CANVAS_COLS; col++)
+            for (int r = 0; r < 8; r++)
+                bottom_nonzero |= canvas[(row * CANVAS_COLS + col) * 8 + r];
+    CHECK(bottom_nonzero != 0,
+          "dialog_update does not wipe shop bottom description panel after opening shop");
+    game_mode = MODE_FIELD;
+    dialog_clear();
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -631,6 +828,8 @@ int main(void)
     test_animations();
     test_scenes();
     test_speed();
+    test_aud06_aud09_aud12_single();
+    test_g1_02_dialog_shop_bottom_preserved();
     if (failures == 0) {
         printf("all battle checks passed\n");
         return 0;

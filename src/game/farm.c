@@ -614,15 +614,15 @@ static void plot_redraw(int pi)
 #define OT_WEATHER (OT_FARM + 20)        /* 7 x 8x8 tiles */
 #define OT_CARAVAN (OT_FARM + 32)        /* 8 tiles, below travel's 552 */
 enum { WFX_SNOW, WFX_FOG, WFX_HEAT, WFX_GLOW, WFX_STREAM, WFX_STAR, WFX_ASH, WFX_COUNT };
-/* Existing emote bank: 2 white, 3 warm red, 4 cyan, 5 grey, 6 pale gold. */
+/* Existing emote bank (gfx_field.h): 1 dark, 2 white, 3 warm red, 4 amber/gold, 5 slate, 6 icy pale blue. */
 static const char *const WEATHER_ART[WFX_COUNT][8] = {
-    { "........", "...2....", "..222...", "...2....", "........", "......2.", "........", "........" },
-    { "........", "........", ".6666...", "6666666.", "..22222.", "........", "........", "........" },
-    { "........", "..6.....", ".6......", "..6.....", "...6....", "..6.....", "........", "........" },
-    { "...6....", "..666...", ".66466..", "..646...", "...6....", "........", "........", "........" },
-    { "........", ".444444.", "..2222..", "........", "........", ".444444.", "........", "........" },
-    { "2.......", ".22.....", "..222...", "...222..", ".....22.", ".......2", "........", "........" },
-    { "........", "........", "....5...", "...565..", "....6...", "........", "........", "........" },
+    { "........", "...6....", "..626...", "...6....", "........", ".....62.", "......6.", "........" },
+    { "........", "..6666..", ".622226.", "62222226", ".666666.", "........", "........", "........" },
+    { "........", "...4....", "..42....", "...4....", "....4...", "...24...", "...4....", "........" },
+    { "...4....", "..434...", ".43234..", "..434...", "...4....", "........", "........", "........" },
+    { "........", ".566665.", "..6226..", "...55...", "..6226..", ".566665.", "........", "........" },
+    { "2.......", ".42.....", "..422...", "...422..", ".....42.", ".......2", "........", "........" },
+    { "........", "....1...", "...151..", "....5...", ".1......", "15......", "........", "........" },
 };
 
 /* A 32x16 covered cart; the existing farm item palette supplies all colours. */
@@ -1203,7 +1203,7 @@ static int farm_use_on_plot(int pi)
         str_put(msg, " ");
         str_put(msg, ITEMS[crop_item(c)].name);
         if (q) str_put(msg, q == 2 ? "  PERFECT!" : "  GREAT!");
-        tool_done(q ? FXT_SPARK : FXT_LEAF, x, y, q == 2 ? SFX_SPARKLE : SFX_ITEM, msg);
+        tool_done(q ? FXT_SPARK : FXT_LEAF, x, y, q == 2 ? SFX_SPARKLE : SFX_HARVEST, msg);
         plot_redraw(pi);
         return 1;
     }
@@ -1229,7 +1229,7 @@ static int farm_use_on_plot(int pi)
         else if (p->flags & PF_TILLED) tool_fail("It's already tilled.");
         else {
             p->flags |= PF_TILLED;
-            tool_done(FXT_CLOD, x, y, SFX_ROCK, 0);
+            tool_done(FXT_CLOD, x, y, SFX_TILL, 0);
         }
     } else if (v == TOOL_CAN) {
         if (!farm.can_water) tool_fail("The can is empty. Fill it at the pond.");
@@ -1238,7 +1238,7 @@ static int farm_use_on_plot(int pi)
         else {
             plot_water(p);
             farm.can_water--;
-            tool_done(FXT_DROP, x, y, SFX_SPLASH, 0);
+            tool_done(FXT_DROP, x, y, SFX_WATER_POUR, 0);
         }
     } else if (ITEMS[v].kind == IK_PLANT) {
         int c = ITEMS[v].param;
@@ -1265,7 +1265,7 @@ static int farm_use_on_plot(int pi)
             p->flags &= (u8)~PF_REGROWN;
             if (crop_is_tree(c)) p->flags |= PF_TILLED;
             bag[v]--;
-            tool_done(FXT_SEED, x, y, SFX_LEAF, warn);
+            tool_done(FXT_SEED, x, y, SFX_PLANT, warn);
         }
     } else if (ITEMS[v].kind == IK_FERTILIZER) {
         static const u8 FLAG[3] = { PF_FERT, PF_COMPOST, PF_MULCH };
@@ -1276,14 +1276,14 @@ static int farm_use_on_plot(int pi)
             p->flags |= (u8)f;
             if (f == PF_MULCH && (p->flags & PF_WET)) p->flags |= PF_WET2;
             bag[v]--;
-            tool_done(FXT_SPARK, x, y, SFX_GROW, 0);
+            tool_done(FXT_SPARK, x, y, SFX_PLANT, 0);
         }
     } else if (v == ITEM_SPRINKLER) {
         if (p->crop || plot_orchard[pi]) tool_fail("Put it on bare soil.");
         else {
             p->flags |= PF_SPRINKLER;
             bag[v]--;
-            tool_done(FXT_DROP, x, y, SFX_CONFIRM, "It waters the 8 plots around it.");
+            tool_done(FXT_DROP, x, y, SFX_EQUIP, "It waters the 8 plots around it.");
         }
     }
     plot_redraw(pi);
@@ -1516,7 +1516,7 @@ static void wb_redraw(void)
         canvas_window(0, 3, CANVAS_COLS, 12, WIN_STD);
         for (int i = 0; i < FARM_WORKERS; i++) {
             const FarmWorker *w = &farm.workers[i];
-            int y = 30 + i * 18;
+            int y = 29 + i * 17;
             if (i == wb.cursor) text_draw(10, y, "{");
             buf[0] = 0;
             str_put_int(buf, i + 1);
@@ -1534,7 +1534,7 @@ static void wb_redraw(void)
                 text_draw(100, y, "(free)");
             }
         }
-        text_draw_col(16, 104, "^/}: slot  </>: job  A: kin  B: done", INK_BLUE, INK_BLUE_SH);
+        text_draw_col(16, 101, "^/}: slot  </>: job  A: kin  B: done", INK_BLUE, INK_BLUE_SH);
         canvas_window(0, 15, CANVAS_COLS, 5, WIN_STD);
         char wrapped[160];
         text_wrap(wrapped, JOB_DESC[farm.workers[wb.cursor].job], 216);
@@ -1547,7 +1547,7 @@ static void wb_redraw(void)
     for (int r = 0; r < WB_ROWS; r++) {
         int idx = wb.lscroll + r;
         if (idx > storage_count) break;
-        int y = 32 + r * LINE_H;
+        int y = 30 + r * LINE_H;
         if (idx == wb.lcursor) text_draw(10, y, "{");
         if (idx == 0) {
             text_draw(20, y, "(NOBODY)");
@@ -1567,8 +1567,8 @@ static void wb_redraw(void)
         str_copy(buf, fit == 2 ? "GOOD" : JOB_NAMES[best]);
         text_draw_col(184, y, buf, fit == 2 ? INK_GREEN : INK_BLUE, fit == 2 ? INK_GREEN_SH : INK_BLUE_SH);
     }
-    if (!storage_count) text_draw(20, 32 + LINE_H, "Your Shelf is empty.");
-    text_draw_col(16, 146, "Kin on the Shelf can work here.", INK_BLUE, INK_BLUE_SH);
+    if (!storage_count) text_draw(20, 30 + LINE_H, "Your Shelf is empty.");
+    text_draw_col(16, 142, "Kin on the Shelf can work here.", INK_BLUE, INK_BLUE_SH);
 }
 
 static void wb_close(void)
@@ -1589,7 +1589,7 @@ static void wb_update(void)
         if ((key_rep(KEY_LEFT) || key_rep(KEY_RIGHT)) && w->job) {
             int d = key_rep(KEY_LEFT) ? JOB_COUNT - 2 : 1;
             w->job = (u8)(1 + (w->job - 1 + d) % (JOB_COUNT - 1));
-            sfx_play(SFX_CURSOR);
+            sfx_play(SFX_TAB);
             wb_redraw();
         }
         if (old != wb.cursor) {
@@ -1607,20 +1607,20 @@ static void wb_update(void)
             }
             wb_redraw();
         } else if (key_hit(KEY_B)) {
-            sfx_play(SFX_CANCEL);
+            sfx_play(SFX_MENU_CLOSE);
             wb_close();
         }
         return;
     }
-    int old = wb.lcursor, n = storage_count + 1;
+    int old = wb.lcursor, n = storage_count + 1, jumped = 0;
     if (key_rep(KEY_UP)) wb.lcursor = (wb.lcursor + n - 1) % n;
     if (key_rep(KEY_DOWN)) wb.lcursor = (wb.lcursor + 1) % n;
-    if (key_rep(KEY_LEFT)) wb.lcursor = clampi(wb.lcursor - WB_ROWS, 0, n - 1);
-    if (key_rep(KEY_RIGHT)) wb.lcursor = clampi(wb.lcursor + WB_ROWS, 0, n - 1);
+    if (key_rep(KEY_LEFT)) { wb.lcursor = clampi(wb.lcursor - WB_ROWS, 0, n - 1); jumped = 1; }
+    if (key_rep(KEY_RIGHT)) { wb.lcursor = clampi(wb.lcursor + WB_ROWS, 0, n - 1); jumped = 1; }
     if (wb.lcursor < wb.lscroll) wb.lscroll = wb.lcursor;
     if (wb.lcursor >= wb.lscroll + WB_ROWS) wb.lscroll = wb.lcursor - WB_ROWS + 1;
     if (old != wb.lcursor) {
-        sfx_play(SFX_CURSOR);
+        sfx_play(jumped ? SFX_TAB : SFX_CURSOR);
         wb_redraw();
     }
     if (key_hit(KEY_B)) {
@@ -1644,8 +1644,9 @@ static void wb_update(void)
             w->pot = b->pot;
             w->level = b->level;
             w->days = 0;
+            sfx_play_cry(b->species, CRY_HAPPY);
         }
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_EQUIP);
         wb.state = 0;
         wb_redraw();
     }
@@ -1653,6 +1654,7 @@ static void wb_update(void)
 
 static void farm_workboard_open(void)
 {
+    sfx_play(SFX_MENU_OPEN);
     wb.state = 0;
     wb.cursor = 0;
     ext_open(wb_update, 0, 0);
@@ -1864,6 +1866,7 @@ static void decor_remove_kind(int kind)
  * Unlike map loading, this must not reset workers, particles or plot state. */
 static void farm_load_gfx(void)
 {
+    field_fx_load_tiles();
     weather_load_tiles();
     caravan_load_tiles();
     if (cur_map == MAP_WILLOW_ACRE) {
@@ -1915,6 +1918,15 @@ static void farm_tick(void)
 static int tool_shown = -2;
 static char tool_shown_text[32];
 
+static void farm_draw_pill(int x, int y, int w, int h)
+{
+    canvas_fill(x + 1, y, w - 2, h, 4);
+    canvas_fill(x, y + 1, w, h - 2, 4);
+    canvas_fill(x + 1, y + 1, w - 2, h - 2, 1);
+    canvas_fill(x + 2, y + 1, w - 4, 1, 14);
+    canvas_fill(x + 2, y + h - 2, w - 4, 1, 6);
+}
+
 static void farm_canvas_draw(void)
 {
     static unsigned last_frame;
@@ -1931,12 +1943,13 @@ static void farm_canvas_draw(void)
     int want_clock = opt.hud_clock && !(MAPS[cur_map].flags & MF_DEBUG);
     int ck = want_clock ? gtime.minute + (gtime.day << 11) : -2;
     if (ck != clock_shown) {
-        canvas_clear_cells(0, 0, 10, 2);
+        canvas_clear_cells(0, 0, 11, 2);
         if (want_clock) {
             char buf[20];
             time_text(buf);
-            canvas_fill(0, 0, 76, 15, 1);
-            text_draw(4, 1, buf);
+            int w = clampi(text_width(buf) + 12, 64, 84);
+            farm_draw_pill(2, 0, w, 16);
+            text_draw(8, 1, buf);
         }
         clock_shown = ck;
     }
@@ -1944,12 +1957,13 @@ static void farm_canvas_draw(void)
     char label[32] = "";
     if (farm_here()) tool_label(tool_current(), label);
     if (tool_shown == -2 || !str_eq(label, tool_shown_text)) {
-        canvas_clear_cells(16, 0, 14, 2);
+        canvas_clear_cells(15, 0, 15, 2);
         if (label[0]) {
-            int w = text_width(label) + 16;
-            canvas_fill(240 - w, 0, w, 15, 1);
-            text_draw(240 - w + 4, 1, "<");
-            text_draw(240 - w + 11, 1, label);
+            int w = text_width(label) + 18;
+            int px = 240 - w - 2;
+            farm_draw_pill(px, 0, w, 16);
+            text_draw(px + 5, 1, "<");
+            text_draw(px + 12, 1, label);
         }
         str_copy(tool_shown_text, label);
         tool_shown = 0;
@@ -1958,9 +1972,10 @@ static void farm_canvas_draw(void)
     if (toast.timer > 0) {
         if (!toast.drawn) {
             canvas_clear_cells(0, 2, CANVAS_COLS, 2);
-            int w = text_width(toast.text) + 12;
-            canvas_fill(120 - w / 2, 17, w, 15, 1);
-            text_draw(120 - w / 2 + 6, 18, toast.text);
+            int w = text_width(toast.text) + 14;
+            int px = 120 - w / 2;
+            farm_draw_pill(px, 16, w, 16);
+            text_draw(px + 7, 17, toast.text);
             toast.drawn = 1;
         }
         if (--toast.timer == 0) canvas_clear_cells(0, 2, CANVAS_COLS, 2);
@@ -1988,7 +2003,7 @@ static void weather_draw_particles(void)
     case WX_SNOW: tile = WFX_SNOW; count = 12; speed = 2;
                   if (events.front_region == events_region(cur_map) && events.front_kind == WX_SNOW) count = 16;
                   break;
-    case WX_FOG: tile = WFX_FOG; count = 8; speed = 1; break;
+    case WX_FOG: tile = WFX_FOG; count = 10; speed = 1; break;
     case WX_HEAT: tile = WFX_HEAT; count = 8; speed = 1; break;
     case WX_ASH: if (!grim_ash_active(cur_map)) { tile = WFX_ASH; count = 10; speed = 1; }
                  else if (events.front_region == events_region(cur_map) && events.front_kind == WX_ASH) {
@@ -2109,6 +2124,7 @@ static int farm_worker_talk(int i)
     default: str_put(msg, " hums near the beehives. The bees don't seem to mind."); break;
     }
     field_emote(-1, EMOTE_HAPPY, 40);
+    sfx_play_cry(w->species, CRY_HAPPY);
     dlg_say(msg);
     return 1;
 }
@@ -2133,7 +2149,7 @@ static int farm_interact(int fx, int fy)
         (terrain_attr(map_tileset, map_cell(fx, fy)) & A_WATER)) {
         farm.can_water = CAN_MAX;
         fx_burst(FXT_DROP, fx, fy, 3);
-        sfx_play(SFX_SPLASH);
+        sfx_play(SFX_WATER_POUR);
         farm_toast("You filled the WATERING CAN.");
         return 1;
     }

@@ -359,6 +359,7 @@ static void events_caravan_tick(void)
     }
     events_caravan_reveal(0); /* a night refresh must not pop Merriweather in early */
     if (warp.active) return;
+    if (caravan_arrival.frame == 0) sfx_play(SFX_BIKE_BELL);
     if (++caravan_arrival.frame >= CARAVAN_ARRIVAL_FRAMES) {
         caravan_arrival.active = 0;
         field_events_refresh();

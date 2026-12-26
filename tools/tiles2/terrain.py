@@ -49,23 +49,23 @@ def material_autotile(inner, outer, rim_in=None, rim_out=None, lip=None, E=4.0, 
 # ---------------------------------------------------------------------------
 
 def water_surface(W, frame, seed=0, w=CELL, h=CELL, calm=False, density=1.0):
-    """Open water: flat base with horizontal ripple strokes (light top, dark
-    underline) that drift and breathe over 4 frames. Tiles at 16 px.
-    W = {'deep','base','lt','hi','foam'}."""
+    """Open water: smooth base with varied organic ripple glints (soft light
+    highlights, subtle deep accents) that drift gently over 4 frames."""
     img = Img(w, h, W['base'])
-    strokes = [(1, 1, 5), (10, 3, 4), (5, 6, 3), (13, 8, 4), (2, 10, 4), (8, 13, 5), (14, 14, 2)]
+    # Staggered, shorter ripple glints that avoid harsh diagonal staircase bars
+    strokes = [(2, 1, 3), (11, 4, 2), (5, 7, 3), (13, 10, 2), (1, 13, 3), (9, 14, 2)]
     if density < 1.0:
         strokes = strokes[::2]
     for i, (sx, sy, ln) in enumerate(strokes):
         ph = (frame + i * 3) % 4
-        L = ln + (1 if ph == 1 else (-1 if ph == 3 else 0))
+        L = ln if ph in (0, 2) else (ln + 1 if ph == 1 else max(1, ln - 1))
         x0 = (sx + (frame if i % 2 else -frame) + seed) % w
         for k in range(L):
             img.p[sy][(x0 + k) % w] = W['lt']
-            if k and k < L - 1:
-                img.p[(sy + 1) % h][(x0 + k) % w] = W['deep']
+        if i % 2 == 0 and L >= 2:
+            img.p[(sy + 1) % h][(x0 + 1) % w] = W['deep']
         if ph == 1 and not calm:
-            img.p[sy][(x0 + 1) % w] = W['hi']
+            img.p[sy][(x0 + L // 2) % w] = W['hi']
     return img
 
 
@@ -137,9 +137,9 @@ def cliff_rim(top, low, rock, outline, face_tex=None, E=4.0, R=4.0, Rn=2.0, seed
 
     top/low: 16x16 ground Imgs (upper, lower level). rock: dark -> light
     roles (>= 5). face_tex: the 32x32 face texture shared with cliff_face so
-    the south lip flows into the face below. N shows a thin rock rim, W/E a
-    narrow band of the face texture; drip = grass role hanging over the lip."""
-    wob = wobble(seed, 0.5, 1.2)
+    the south lip flows into the face below. N shows a clean rock rim, W/E a
+    crisp bevelled rim blending cleanly onto lower ground."""
+    wob = wobble(seed, 0.2, 0.8)
     ft = face_tex
 
     def color_at(d, X, Y, side, v, alt):
@@ -149,12 +149,9 @@ def cliff_rim(top, low, rock, outline, face_tex=None, E=4.0, R=4.0, Rn=2.0, seed
         if d >= 1.0:
             return top.p[Y][X]
         if d >= 0.0:
-            if south:
-                return bevel or top.p[Y][X]
             return bevel or top.p[Y][X]
         if south:
             if d > -1.0:
-                # grass overhang: tufts hang over the face
                 return drip if (drip and (X * 5 + seed) % 7 < 4) else rock[-1]
             if d > -2.0:
                 return drip if (drip and (X * 5 + seed) % 7 < 2) else rock[-2]
@@ -166,18 +163,19 @@ def cliff_rim(top, low, rock, outline, face_tex=None, E=4.0, R=4.0, Rn=2.0, seed
                 return rock[-2]
             if d > -2.2:
                 return rock[1]
-            if d > -3.2:
+            if d > -3.1:
                 return outline
             return low.p[Y][X]
-        # west / east bands
+        # west / east bands: steady crisp rim without sawtooth black fringes
         if d > -1.0:
-            return rock[-1] if west else rock[1]
-        if d > -3.2:
+            return rock[-1] if west else rock[2]
+        if d > -2.4:
             if ft is not None:
-                c = ft.p[(Y + 8) % ft.h][(X + 7) % ft.w]
-                return c
-            return rock[2]
-        return outline
+                return ft.p[(Y + 8) % ft.h][(X + 7) % ft.w]
+            return rock[1]
+        if d > -3.3:
+            return rock[0]
+        return low.p[Y][X]
     return autotile_block(color_at, E=E, R=R, Rn=Rn, wob=wob, dither=0.0)
 
 

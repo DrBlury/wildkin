@@ -380,8 +380,7 @@ def paint_coast(g):
     HOR = 32
     _bands(S, 0, HOR, [10, 21], [K["sky0"], K["sky1"], K["sky2"]])
     _puffs(S, [(92, 9, 26), (226, 6, 18)], K["cl"], K["cl_s"], HOR)
-    _streak(S, 40, 24, 30, 1.6, K["cl"], K["cl_s"])
-    _streak(S, 170, 27, 22, 1.3, K["cl"])
+    _streak(S, 46, 23, 22, 2.2, K["cl"], K["cl_s"])
 
     # sea: darker toward the horizon, glints on a 32px grid
     SHORE = 56
@@ -764,8 +763,7 @@ def paint_snow(g):
     S = g.new_scene(g.PLAIN)
     HOR = 38
     _bands(S, 0, HOR, [7, 15, 24], [K["sky0"], K["sky1"], K["sky2"], K["sky3"]])
-    _streak(S, 70, 8, 40, 1.5, K["sky3"], K["sky2"])
-    _streak(S, 196, 12, 30, 1.3, K["sky3"], K["sky2"])
+    _puffs(S, [(72, 9, 22), (194, 11, 18)], K["sky3"], K["sky2"], HOR - 10)
 
     # far peaks, snow-capped, lit from the left
     peaks = [(-10, 18, 30), (34, 9, 34), (88, 16, 28), (132, 6, 38), (196, 13, 32), (246, 10, 30)]
@@ -789,11 +787,12 @@ def paint_snow(g):
             if y < top + 1 and not left:
                 c = K["mt2"]
             _put(S, x, y, c)
-    # low mist band hiding the peaks' feet
-    for y in range(28, HOR):
-        for x in range(SW):
-            if y > 31 or (y > 29 and (x + y) % 2 == 0):
-                S[y][x] = K["sky3"] if y < 34 else K["sn2"]
+    # soft valley mist wrapping the peaks' feet
+    for x in range(SW):
+        mist_top = 31 + 1.4 * math.sin(x * 0.14)
+        for y in range(int(mist_top), HOR):
+            if y > mist_top + 2 or (x + y) % 2 == 0:
+                S[y][x] = K["sky3"] if y < 35 else K["sn2"]
 
     # snowy pines along the horizon, big clumps at the edges
     def pine(px, base_y, h):
@@ -1157,19 +1156,20 @@ def paint_grim(g):
             for i in range(4):
                 _put(S, int(tx + k * (1 + i * 0.6)), by - 1 + i // 2, K["si0"])
 
-    # low fog banks: dithered wisps on a 32 px grid
+    # soft drifting fog wisps on a 32 px grid (broken into organic puffs)
     ground = {K["gd0"], K["gd1"], K["gd2"], K["gd3"], K["si1"], K["si2"], K["k3"], K["k4"]}
-    for (y0, amp, th, col, core) in ((HOR - 4, 1.2, 10, K["fg0"], K["fg1"]),):
-        for x in range(SW):
-            c0 = y0 + amp * math.sin(x * math.pi / 16) + 0.8 * math.sin(x * math.pi / 8 + 1)
-            for y in range(int(c0) - 1, int(c0) + th + 1):
-                if not (0 <= y < TY) or S[y][x] not in ground:
-                    continue
-                t = (y + 0.5 - c0) / th                 # 0 at the top of the bank, 1 at the bottom
-                if 0.2 < t < 0.75:
-                    S[y][x] = core if (x + y) % 2 == 0 else col
-                elif -0.2 < t < 1.0 and (x + y) % 2 == 0 and (t > 0 or x % 4 == 0):
-                    S[y][x] = col
+    for (fx0, fy0, rx, ry) in ((8, HOR - 1, 12, 3.2), (24, HOR + 2, 10, 2.5)):
+        for rep in range(-32, SW + 32, 32):
+            cx = fx0 + rep
+            for y in range(max(0, int(fy0 - ry) - 1), min(TY, int(fy0 + ry) + 2)):
+                for x in range(max(0, int(cx - rx)), min(SW, int(cx + rx) + 1)):
+                    if S[y][x] not in ground:
+                        continue
+                    d = math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - fy0) / ry)
+                    if d <= 0.55:
+                        S[y][x] = K["fg1"] if (x + y) % 2 == 0 else K["fg0"]
+                    elif d <= 0.95 and (x + y) % 2 == 0:
+                        S[y][x] = K["fg0"]
     # will-o'-wisps
     for (x, y) in ((58, 50), (200, 30), (140, 88)):
         for (dx, dy, c) in ((0, 0, "wisp"), (1, 0, "mo2"), (0, 1, "wisp"), (1, 1, "wisp"), (-1, 0, "fg1"),
@@ -1495,12 +1495,11 @@ def paint_volcano(g):
             return K["g3"]
         if dy > 0.3 and d < 3.4:
             return K["g1"]
-        # a few cracks across the plate, one still glowing
-        saw = abs(((dx * 4.0) % 2.0) - 1.0)
-        crack = abs(dy - 0.25 * saw - 0.02) < 0.07 and abs(dx) < 0.5
-        crack2 = abs(dx - 0.25 - 0.12 * math.sin(dy * 6)) < 0.03 and dy < 0.1
-        if crack:
-            return K["l1"] if abs(dx) < 0.4 else K["l0"]
+        # natural radial stone fissures (one faint ember seam)
+        crack1 = abs(dy - 0.15 * dx - 0.05) < 0.04 and -0.55 < dx < 0.45
+        crack2 = abs(dx + 0.28 - 0.15 * dy) < 0.03 and dy > -0.2 and dy < 0.45
+        if crack1:
+            return K["g0"] if abs(dx) > 0.2 else K["l0"]
         if crack2:
             return K["g0"]
         return K["g3"] if (x * 7 + y * 13) % 37 == 0 else K["g2"]

@@ -225,6 +225,239 @@ static void test_pair_requirements(void)
           "one healthy ally refuses the pair instead of disguising a 1v2 bout");
 }
 
+static void test_meal_stages_and_undo(void)
+{
+    /* AUD-10: meal stages apply to both starting allies in 2v2 */
+    pair_fixture();
+    craft.meal = MEAL_CHILI + 1;
+    craft.meal_bouts = 1;
+    craft.meal_tier = RATE_PERFECT;
+    battle_queue_intro();
+    CHECK(battle.stages[SIDE_ALLY][STAT_ATK] == 2 && battle.stages[SIDE_ALLY][STAT_SPA] == 2 &&
+          battle.stages[SIDE_ALLY_2][STAT_ATK] == 2 && battle.stages[SIDE_ALLY_2][STAT_SPA] == 2,
+          "2v2 intro applies active meal stage buffs to both starting allied slots");
+    craft.meal = 0;
+    craft.meal_bouts = 0;
+    craft.meal_tier = 0;
+
+    /* AUD-11: KEY_B on pair_choice == 1 main action menu steps back cleanly to pair_choice == 0 */
+    pair_fixture();
+    pair_choice = 0;
+    pair_choices[0] = (BattlePairAction){ ACT_SWITCH, 2, SIDE_ENEMY, 0 };
+    pair_next_choice();
+    CHECK(pair_choice == 1 && battle.cursor == 0 && battle.state == BST_ACTION,
+          "advancing to second partner resets cursor cleanly");
+    keys_prev = 0;
+    keys_now = KEY_B;
+    battle_action_input();
+    keys_now = 0;
+    CHECK(pair_choice == 0 && battle.cursor == 2 && battle.state == BST_ACTION &&
+          pair_choices[0].kind == ACT_MOVE && pair_choices[0].slot == -1,
+          "KEY_B at pair_choice == 1 steps back to pair_choice == 0 and restores cursor");
+
+    /* If slot 0 fainted, KEY_B at pair_choice == 1 does not bounce into auto-skip loop */
+    party[battle.ally].hp = 0;
+    pair_choice = 1;
+    keys_prev = 0;
+    keys_now = KEY_B;
+    battle_action_input();
+    keys_now = 0;
+    CHECK(pair_choice == 1, "KEY_B does not step back to a fainted slot 0");
+}
+
+static void test_pair_vfx_xp_and_menu_guards(void)
+{
+    /* AUD-12: fade checks disp[0..3] */
+    pair_fixture();
+    battle.disp[SIDE_ENEMY_2].fade = 12;
+    oam_begin();
+    battle_draw();
+    oam_end();
+    CHECK((REG_BLDALPHA >> 8) == 12 && (REG_BLDALPHA & 0xFF) == 4,
+          "battle_draw computes max fade across all four pair actors");
+
+    /* AUD-12: battle_draw_lines pair HUD bands + combined jolt */
+    pair_fixture();
+    battle.disp[SIDE_ENEMY].jolt = 0;
+    battle.disp[SIDE_ENEMY_2].jolt = 9;
+    battle.disp[SIDE_ALLY].jolt = 0;
+    battle.disp[SIDE_ALLY_2].jolt = 7;
+    battle_draw_lines();
+    CHECK(oam_line_bg1[0] != 0 && oam_line_bg1[33] != 0 && oam_line_bg1[34] == 0 &&
+          oam_line_bg1[80] != 0 && oam_line_bg1[114] != 0 && oam_line_bg1[115] == 0,
+          "pair HUD scanline jolt targets foe (0..33) and ally (80..114) bands for secondary actors");
+
+    /* AUD-12: award_xp names live ally2 when slot 0 fainted & dirties SIDE_ALLY_2 HUD */
+    pair_fixture();
+    party[battle.ally].hp = 0;
+    battle.ev_count = 0;
+    award_xp(side_mon(SIDE_ENEMY));
+    int named_ally2 = 0, ev_xp_ally2 = 0;
+    for (int i = 0; i < battle.ev_count; i++) {
+        if (battle.ev[i].type == EV_TEXT &&
+            strstr(battle.ev[i].text, kin_name(&party[battle.ally2]))) named_ally2 = 1;
+        if (battle.ev[i].type == EV_XP && battle.ev[i].side == SIDE_ALLY_2 &&
+            battle.ev[i].a == battle.ally2) ev_xp_ally2 = 1;
+    }
+    CHECK(named_ally2 && ev_xp_ally2,
+          "award_xp names live ally2 and targets SIDE_ALLY_2 when slot 0 fainted");
+    battle.hud_dirty = 0;
+    for (int i = 0; i < battle.ev_count; i++) {
+        if (battle.ev[i].type == EV_XP && battle.ev[i].a == battle.ally2) {
+            BEvent ev = battle.ev[i];
+            battle.ev_started = 0;
+            bev_run(&ev);
+            break;
+        }
+    }
+    CHECK((battle.hud_dirty & (1 << SIDE_ALLY_2)) != 0,
+          "EV_XP refreshes SIDE_ALLY_2 HUD bar");
+
+    /* AUD-12: menu.c guards for PCTX_BATTLE_SWITCH, PCTX_BATTLE_FORCED, BAGCTX_BATTLE */
+    pair_fixture();
+    party_screen_open(PCTX_BATTLE_SWITCH, 0);
+    pscr.cursor = battle.ally2;
+    pscr.submenu[0] = "SHIFT";
+    pscr.submenu_count = 1;
+    party_submenu_choose(0);
+    CHECK(game_mode == MODE_PARTY && pscr.state == PS_DIALOG,
+          "PCTX_BATTLE_SWITCH refuses shifting to active ally2");
+    dialog_clear();
+
+    pair_choice = 1;
+    pair_choices[0] = (BattlePairAction){ ACT_SWITCH, 2, SIDE_ENEMY, 0 };
+    party_screen_open(PCTX_BATTLE_SWITCH, 0);
+    pscr.cursor = 2;
+    pscr.submenu[0] = "SHIFT";
+    pscr.submenu_count = 1;
+    party_submenu_choose(0);
+    CHECK(game_mode == MODE_PARTY && pscr.state == PS_DIALOG,
+          "PCTX_BATTLE_SWITCH refuses duplicate switch target already chosen by partner 1");
+    dialog_clear();
+
+    party[battle.ally].hp = 0;
+    party_screen_open(PCTX_BATTLE_FORCED, 0);
+    pscr.cursor = battle.ally2;
+    keys_prev = 0;
+    keys_now = KEY_A;
+    party_screen_update();
+    keys_now = 0;
+    CHECK(game_mode == MODE_PARTY && pscr.state == PS_DIALOG,
+          "PCTX_BATTLE_FORCED refuses already-active healthy partner");
+    dialog_clear();
+
+    bag[ITEM_LANTERN] = 2;
+    bag_screen_open(BAGCTX_BATTLE);
+    bag_use(ITEM_LANTERN);
+    CHECK(game_mode == MODE_BAG && bscr.state == BS_DIALOG && bag[ITEM_LANTERN] == 2,
+          "BAGCTX_BATTLE rejects IK_LANTERN cleanly in 2v2 bouts");
+    dialog_clear();
+    game_mode = MODE_FIELD;
+}
+
+static void test_interactive_pair_forced_reserve(void)
+{
+    /* AUD-13: 2+ healthy bench kin prompt interactive picker on pair faint */
+    pair_fixture();
+    Monster extra = monster_make(SP_ZAPPET, 18);
+    give_monster(&extra);
+    CHECK(party_count == 4, "four-kin party fixture ready");
+    party[battle.ally2].hp = 0;
+    battle.ev_count = 0;
+    battle_pair_finish_turn();
+    CHECK(battle.return_state == BST_FORCED && battle.ally2 == 1,
+          "fainted ally with 2+ healthy reserves queues interactive forced picker");
+    battle_play();
+    battle_events_update();
+    CHECK(game_mode == MODE_PARTY && pscr.ctx == PCTX_BATTLE_FORCED,
+          "draining events opens PCTX_BATTLE_FORCED");
+    pscr.cursor = 3;
+    keys_prev = 0;
+    keys_now = KEY_A;
+    party_screen_update();
+    keys_now = 0;
+    CHECK(game_mode == MODE_BATTLE && battle.ally2 == 3 && side_mon(SIDE_ALLY_2)->hp > 0,
+          "picking slot 3 sends out chosen reserve for fainted ally2");
+
+    /* Double-faint with 2 healthy bench kin: picker for slot 0, auto-send last reserve for slot 2 */
+    pair_fixture();
+    give_monster(&extra);
+    party[0].hp = party[1].hp = 0;
+    battle.ev_count = 0;
+    battle_pair_finish_turn();
+    CHECK(battle.return_state == BST_FORCED, "double-faint with 2 reserves prompts picker");
+    battle_play();
+    battle_events_update();
+    CHECK(game_mode == MODE_PARTY && pscr.ctx == PCTX_BATTLE_FORCED,
+          "double-faint opens forced picker for first fainted ally");
+    pscr.cursor = 3;
+    keys_prev = 0;
+    keys_now = KEY_A;
+    party_screen_update();
+    keys_now = 0;
+    CHECK(game_mode == MODE_BATTLE && battle.ally == 3 && battle.ally2 == 2 &&
+          side_mon(SIDE_ALLY)->hp > 0 && side_mon(SIDE_ALLY_2)->hp > 0,
+          "picking first replacement auto-sends final remaining reserve to second fainted slot");
+
+    /* G1-11: battle_pair_setup does not double-prefix titled foe_title2 */
+    new_game();
+    dialog_clear();
+    game_mode = MODE_FIELD;
+    Monster m0 = monster_make(SP_FLARIX, 18), m1 = monster_make(SP_BUBBLIN, 18);
+    give_monster(&m0);
+    give_monster(&m1);
+    battle_reset(BK_TRAINER);
+    static const TrainerTeam titled_first = { .name = "WARDEN OAK", .count = 1,
+        .species = { SP_GOLEMIT }, .level = { 14 }, .prize = 90 };
+    static const TrainerTeam titled_second = { .name = "WARDEN ASH", .count = 1,
+        .species = { SP_ZAPPET }, .level = { 14 }, .prize = 110 };
+    CHECK(battle_pair_setup(&titled_first, &titled_second) &&
+          strcmp(battle.foe_title, "WARDEN OAK") == 0 &&
+          strcmp(battle.foe_title2, "WARDEN ASH") == 0,
+          "battle_pair_setup preserves already-titled foe_title and foe_title2");
+}
+
+static void test_new_pair_effects(void)
+{
+    /* EF_SPREAD hits both live opposing slots in 2v2 */
+    pair_fixture();
+    int hp1 = side_mon(SIDE_ENEMY)->hp, hp3 = side_mon(SIDE_ENEMY_2)->hp;
+    battle.ev_count = 0;
+    use_move(SIDE_ALLY, M_HYPER_VOICE);
+    CHECK(side_mon(SIDE_ENEMY)->hp < hp1 && side_mon(SIDE_ENEMY_2)->hp < hp3,
+          "EF_SPREAD damages both opposing slots in a 2v2 bout");
+
+    /* EF_TEAM_BUFF boosts both allied slots in 2v2 */
+    pair_fixture();
+    battle.ev_count = 0;
+    use_move(SIDE_ALLY, M_RALLY_HOWL);
+    CHECK(battle.stages[SIDE_ALLY][STAT_ATK] == 1 && battle.stages[SIDE_ALLY_2][STAT_ATK] == 1 &&
+          battle.stages[SIDE_ALLY][STAT_SPA] == 1 && battle.stages[SIDE_ALLY_2][STAT_SPA] == 1,
+          "EF_TEAM_BUFF boosts both active allies in 2v2");
+
+    /* EF_CLEANSE with stages > 0 cleanses and heals both active allies */
+    pair_fixture();
+    side_mon(SIDE_ALLY)->status = STATUS_PSN;
+    side_mon(SIDE_ALLY_2)->status = STATUS_BRN;
+    side_mon(SIDE_ALLY)->hp = side_mon(SIDE_ALLY)->max_hp / 2;
+    side_mon(SIDE_ALLY_2)->hp = side_mon(SIDE_ALLY_2)->max_hp / 2;
+    int a0 = side_mon(SIDE_ALLY)->hp, a2 = side_mon(SIDE_ALLY_2)->hp;
+    battle.ev_count = 0;
+    use_move(SIDE_ALLY, M_SPRING_BATH);
+    CHECK(side_mon(SIDE_ALLY)->status == STATUS_NONE && side_mon(SIDE_ALLY_2)->status == STATUS_NONE &&
+          side_mon(SIDE_ALLY)->hp > a0 && side_mon(SIDE_ALLY_2)->hp > a2,
+          "team EF_CLEANSE cures and heals both active allies in 2v2");
+
+    /* EF_GUARD blocks spread move on guarded foe while hitting unguarded foe */
+    pair_fixture();
+    use_move(SIDE_ENEMY, M_HUNKER_DOWN);
+    hp1 = side_mon(SIDE_ENEMY)->hp;
+    hp3 = side_mon(SIDE_ENEMY_2)->hp;
+    use_move(SIDE_ALLY, M_HYPER_VOICE);
+    CHECK(side_mon(SIDE_ENEMY)->hp == hp1 && side_mon(SIDE_ENEMY_2)->hp < hp3,
+          "EF_GUARD protects its user from EF_SPREAD while the unguarded partner still takes damage");
+}
+
 int main(void)
 {
     test_order();
@@ -235,6 +468,10 @@ int main(void)
     test_auto_substitution();
     test_live_retarget_and_replacement();
     test_pair_requirements();
+    test_meal_stages_and_undo();
+    test_pair_vfx_xp_and_menu_guards();
+    test_interactive_pair_forced_reserve();
+    test_new_pair_effects();
     printf("%d failures\n", failures);
     return failures ? 1 : 0;
 }

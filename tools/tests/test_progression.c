@@ -464,6 +464,7 @@ int main(void)
     flag_set(FLAG_OSSUREX_ANSWERED);
     flag_set(FLAG_MINE_LIGHT_CACHE);
     flag_set(FLAG_PROJECT_CINDER_BRIDGE);
+    flag_set(FLAG_PROJECT_MARKET);
     solve();
     int missing = 0;
     for (int map = 0; map < MAP_COUNT; map++)

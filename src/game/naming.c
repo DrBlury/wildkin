@@ -162,6 +162,7 @@ static void naming_open(int where, int idx, void (*done)(void))
     nm.blink = 0;
     nm.accepted = 0;
     nm.dirty = 1;             /* drawn on the first update: a closing dialog may still clear its box */
+    music_set_duck(1);
     load_monster_gfx_ex(0, nm.species, 0, nm.lustrous);
     ext_open(naming_update, naming_draw, 0);
 }
@@ -187,6 +188,7 @@ static void nm_close(int accept)
         }
     }
     nm.accepted = accept;
+    music_set_duck(0);
     canvas_clear();
     game_mode = MODE_FIELD;   /* the callback picks the real screen */
     ext.update = 0;
@@ -203,7 +205,7 @@ static void nm_type(char c)
     }
     nm.buf[nm.len++] = c;
     nm.buf[nm.len] = 0;
-    sfx_play(SFX_CURSOR);
+    sfx_play(SFX_TYPE_KEY);
     if (nm.len == KIN_NAME_LEN) {   /* full: on to DONE */
         nm.row = 4;
         nm.col = NMK_DONE;
@@ -247,6 +249,7 @@ static void naming_update(void)
     if (key_hit(KEY_START)) {
         nm.row = 4;
         nm.col = NMK_DONE;
+        sfx_play(SFX_TAB);
         keys = 1;
     }
     if (key_hit(KEY_B)) {
@@ -256,7 +259,7 @@ static void naming_update(void)
             return;
         }
         nm.buf[--nm.len] = 0;
-        sfx_play(SFX_CANCEL);
+        sfx_play(SFX_ERASE);
         slate = 1;
     } else if (key_hit(KEY_A)) {
         if (nm.row < 4) {
@@ -266,10 +269,15 @@ static void naming_update(void)
             if (k == NMK_SPACE) {
                 nm_type(' ');
             } else if (k == NMK_ERASE) {
-                if (nm.len) nm.buf[--nm.len] = 0;
-                sfx_play(SFX_CANCEL);
+                if (nm.len) {
+                    nm.buf[--nm.len] = 0;
+                    sfx_play(SFX_ERASE);
+                } else {
+                    sfx_play(SFX_ERROR);
+                }
             } else {
                 sfx_play(SFX_CONFIRM);
+                sfx_play_cry(nm.species, CRY_HAPPY);
                 nm_close(1);
                 return;
             }

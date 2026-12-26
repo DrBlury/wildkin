@@ -59,13 +59,184 @@ static int dex_regions_ready;
 static int map_region(int map)
 {
     if (map < 0 || map >= MAP_COUNT || (MAPS[map].flags & MF_DEBUG)) return -1;
-    if (map >= MAP_WILLOW_ACRE) return REG_FARM;
-    if (map >= MAP_CINDER_ROAD) return REG_FAR;
-    if (map >= MAP_ASHEN_FIELDS) return REG_ASHEN;
-    if (map >= MAP_FROSTPINE) return REG_NORTH;
-    if (map >= MAP_SALTWIND) return REG_WEST;
-    if (map >= MAP_COPPERLINE) return REG_EAST;
-    return REG_VALE;
+    if (MAPS[map].name[0] == 'T' && MAPS[map].name[1] == 'E' && MAPS[map].name[2] == 'S' &&
+        MAPS[map].name[3] == 'T' && MAPS[map].name[4] == ' ')
+        return -1;
+    switch (map) {
+    /* THE VALE (village) */
+    case MAP_TOWN:
+    case MAP_HOME:
+    case MAP_BAKERY:
+    case MAP_LAB:
+    case MAP_SHOP:
+    case MAP_REST:
+    case MAP_GARDEN:
+    case MAP_MEADOW:
+    case MAP_RISE:
+    case MAP_WOOD:
+    case MAP_LAKE:
+    case MAP_CABIN:
+    case MAP_STATION:
+    case MAP_MAPLE_MARKET:
+        return REG_VALE;
+
+    /* EAST (east + east/biomes) */
+    case MAP_COPPERLINE:
+    case MAP_LUMEN:
+    case MAP_ELDERWOOD:
+    case MAP_LAND_OFFICE:
+    case MAP_LUMEN_HEARTH:
+    case MAP_LUMEN_MARKET:
+    case MAP_VOLT_HALL:
+    case MAP_RESONANCE_WORKS:
+    case MAP_BIKE_SHOP:
+    case MAP_LUMEN_HOUSE:
+    case MAP_CLOCKWORK_SPIRE:
+    case MAP_LUMEN_INN:
+    case MAP_LUMEN_HOUSE_B:
+    case MAP_BROOKMILL_TRAIL:
+    case MAP_BROOKMILL:
+    case MAP_BROOKMILL_MILL:
+    case MAP_BROOKMILL_HOUSE:
+    case MAP_BROOKMILL_REST:
+    case MAP_COPPER_MINE:
+    case MAP_ROOTWOOD_PATH:
+    case MAP_ROOTWAYS:
+    case MAP_MILL_CELLAR:
+    case MAP_MISTFALL_GORGE:
+    case MAP_MISTBELL:
+    case MAP_MISTBELL_BELLHOUSE:
+    case MAP_ROOTCOIL_JUNGLE:
+    case MAP_CANOPY_HEARTH:
+    case MAP_CANOPY_LODGE:
+        return REG_EAST;
+
+    /* THE COAST (west + west/biomes + Greywater Fjord) */
+    case MAP_SALTWIND:
+    case MAP_PORT_BRINE:
+    case MAP_SEA_ROUTE:
+    case MAP_GULL_ISLE:
+    case MAP_BRINE_HEARTH:
+    case MAP_BRINE_SHOP:
+    case MAP_CURRENT_HALL:
+    case MAP_HARBOR_OFFICE:
+    case MAP_BRINE_INN:
+    case MAP_GULL_HOUSE:
+    case MAP_DROWNED_BELL:
+    case MAP_BRINE_HOUSE:
+    case MAP_HERON_FEN:
+    case MAP_REEDWICK:
+    case MAP_REED_HEARTH:
+    case MAP_REED_SHOP:
+    case MAP_REED_TUNNEL:
+    case MAP_FEN_HERMIT:
+    case MAP_TIDAL_UNDERFLOW:
+    case MAP_CORALHOOK_REEF:
+    case MAP_GREYWATER_FJORD:
+        return REG_WEST;
+
+    /* THE NORTH (north + north/biomes + Aurora Ridge) */
+    case MAP_FROSTPINE:
+    case MAP_FROSTHOLLOW:
+    case MAP_WHITECROWN:
+    case MAP_SKY_ISLE:
+    case MAP_FROST_HEARTH:
+    case MAP_FROST_SHOP:
+    case MAP_RIME_HALL:
+    case MAP_HOT_SPRING:
+    case MAP_GLIMMER_1:
+    case MAP_GLIMMER_2:
+    case MAP_STARFALL:
+    case MAP_FROST_HOUSE:
+    case MAP_STARGAZER:
+    case MAP_FOOTHILLS:
+    case MAP_TIMBERLINE:
+    case MAP_TIMBER_LODGE:
+    case MAP_TIMBER_SAWMILL:
+    case MAP_STORM_CAVE:
+    case MAP_KARST_CHAMBER:
+    case MAP_KARST_FROST:
+    case MAP_RIMEWIND_TUNDRA:
+    case MAP_SPORELIGHT_HOLLOW:
+    case MAP_AURORA_RIDGE_1:
+    case MAP_AURORA_RIDGE_2:
+        return REG_NORTH;
+
+    /* ASHEN MARCH (grim + Scorchwaste Ash) */
+    case MAP_ASHEN_FIELDS:
+    case MAP_GRAVEWOOD:
+    case MAP_DUSKMERE:
+    case MAP_DUSK_HEARTH:
+    case MAP_DUSK_SHOP:
+    case MAP_APOTHECARY:
+    case MAP_LANTERN_CRYPT:
+    case MAP_OSSUARY_1:
+    case MAP_OSSUARY_2:
+    case MAP_BONE_THRONE:
+    case MAP_DUSK_HOUSE:
+    case MAP_ACCORD_GATE:
+    case MAP_HOLLOW_DOWNS:
+    case MAP_WAYCHAPEL:
+    case MAP_BARROW_A:
+    case MAP_BARROW_B:
+    case MAP_ROOT_GALLERY:
+    case MAP_DUSK_VAULT:
+    case MAP_SCORCHWASTE_2:
+        return REG_ASHEN;
+
+    /* FAR REACHES (far + Scorchwaste volcanic + Saffron/Sunwell) */
+    case MAP_CINDER_ROAD:
+    case MAP_CINDERMOOR:
+    case MAP_MOONVEIL:
+    case MAP_DREAMSPIRE:
+    case MAP_CINDER_HEARTH:
+    case MAP_CINDER_SHOP:
+    case MAP_FORGE:
+    case MAP_ANVIL_HALL:
+    case MAP_EMBER_TUNNEL:
+    case MAP_CALDERA:
+    case MAP_DREAM_HEARTH:
+    case MAP_DREAM_SHOP:
+    case MAP_MIRROR_HALL:
+    case MAP_DUST_LIBRARY:
+    case MAP_CINDER_CROSSING:
+    case MAP_RAILHEAD:
+    case MAP_RAILHEAD_BUNK:
+    case MAP_RAILHEAD_OFFICE:
+    case MAP_RAILHEAD_SHAFT:
+    case MAP_MISTFEN:
+    case MAP_PILGRIM_REST:
+    case MAP_EMBER_SPAN:
+    case MAP_COOLING_CHAMBER:
+    case MAP_SCORCHWASTE_1:
+    case MAP_SAFFRON_DUNES:
+    case MAP_SUNWELL:
+    case MAP_SUNWELL_CISTERN:
+        return REG_FAR;
+
+    /* WILLOW ACRE (farm) */
+    case MAP_WILLOW_ACRE:
+    case MAP_FARMHOUSE:
+        return REG_FARM;
+
+    /* Test / traversal / elevation test maps */
+    case MAP_TT_SHORE:
+    case MAP_TT_ICE:
+    case MAP_TT_HALL:
+    case MAP_TT_DARK:
+    case MAP_EV_TEST:
+        return -1;
+
+    default:
+        /* Contiguous regional IDs appended within their own region (e.g. village). */
+        if (map >= MAP_TOWN && map < MAP_COPPERLINE) return REG_VALE;
+        if (map >= MAP_COPPERLINE && map < MAP_SALTWIND) return REG_EAST;
+        if (map >= MAP_SALTWIND && map < MAP_FROSTPINE) return REG_WEST;
+        if (map >= MAP_FROSTPINE && map < MAP_ASHEN_FIELDS) return REG_NORTH;
+        if (map >= MAP_ASHEN_FIELDS && map < MAP_CINDER_ROAD) return REG_ASHEN;
+        if (map >= MAP_CINDER_ROAD && map < MAP_WILLOW_ACRE) return REG_FAR;
+        return -1;
+    }
 }
 
 static void zone_mark_region(int zone, int reg)
@@ -403,14 +574,30 @@ static int panel_max_scroll(void)
 
 static void panel_draw_scrollbar(void)
 {
-    canvas_fill(226, PANEL_Y, 6, PANEL_H, 0);
+    canvas_fill(226, PANEL_Y, 6, PANEL_H, 1);
     int max = panel_max_scroll();
     if (!max) return;
-    canvas_fill(228, PANEL_Y + 2, 2, PANEL_H - 4, 6);
-    int thumb = (PANEL_H - 4) * PANEL_H / (dex.content_lines * LINE_H);
-    if (thumb < 8) thumb = 8;
-    int ty = PANEL_Y + 2 + (PANEL_H - 4 - thumb) * dex.scroll_px / max;
+    /* recessed track with top/bottom end caps */
+    canvas_fill(228, PANEL_Y + 5, 2, PANEL_H - 10, 3);
+    canvas_fill(227, PANEL_Y + 5, 4, 1, 4);
+    canvas_fill(227, PANEL_Y + PANEL_H - 6, 4, 1, 4);
+    /* crisp 3px overflow chevrons when content extends past top/bottom */
+    if (dex.scroll_px > 0) {
+        canvas_fill(228, PANEL_Y + 1, 2, 1, INK_BLUE);
+        canvas_fill(227, PANEL_Y + 2, 4, 1, INK_BLUE);
+    }
+    if (dex.scroll_px < max) {
+        canvas_fill(227, PANEL_Y + PANEL_H - 3, 4, 1, INK_BLUE);
+        canvas_fill(228, PANEL_Y + PANEL_H - 2, 2, 1, INK_BLUE);
+    }
+    int track_h = PANEL_H - 12;
+    int thumb = track_h * PANEL_H / (dex.content_lines * LINE_H);
+    if (thumb < 10) thumb = 10;
+    if (thumb > track_h) thumb = track_h;
+    int ty = PANEL_Y + 6 + (track_h - thumb) * dex.scroll_px / max;
     canvas_fill(227, ty, 4, thumb, 4);
+    canvas_fill(228, ty + 1, 2, thumb - 2, 6);
+    canvas_fill(228, ty + 1, 1, thumb - 3, 14);
 }
 
 /* Render lines entering view and position BG2; runs in vblank. */
@@ -495,8 +682,8 @@ static void dex_list_redraw(void)
         text_draw(125, y - 2, buf);
         text_draw_fit(166, y - 2, SPECIES[s].name, 58);
     }
-    if (dex.scroll > 0) text_draw_col(214, 22, "^", INK_RED, INK_RED_SH);
-    if (dex.scroll + DEX_ROWS < dex_list_n) text_draw_col(214, 144, "}", INK_RED, INK_RED_SH);
+    if (dex.scroll > 0) text_draw_col(227, 28, "^", INK_RED, INK_RED_SH);
+    if (dex.scroll + DEX_ROWS < dex_list_n) text_draw_col(227, 144, "}", INK_RED, INK_RED_SH);
     if (dex_list_n) load_monster_gfx(0, sp, 0);
     if (dex.state == 2) {
         static const char *const LABEL[4] = { "SHOW", "TYPE", "RARITY", "PLACE" };
@@ -573,6 +760,7 @@ static void dex_area_back(void)
     field_update_camera();
     game_mode = MODE_DEX;
     dex.state = 1;
+    music_set_duck(1);
     dex_detail_redraw();
 }
 
@@ -613,11 +801,11 @@ static void dex_filter_update(void)
         dex_build_list();
     }
     if (old_row != dex.frow || change) {
-        sfx_play(SFX_CURSOR);
+        sfx_play(change ? SFX_TAB : SFX_CURSOR);
         dex_list_redraw();
     }
     if (key_hit(KEY_A) || key_hit(KEY_B) || key_hit(KEY_START)) {
-        sfx_play(SFX_CONFIRM);
+        sfx_play(key_hit(KEY_B) ? SFX_CANCEL : SFX_SORT);
         dex.state = 0;
         dex_list_redraw();
     }
@@ -630,21 +818,29 @@ static void dex_update(void)
         return;
     }
     if (dex.state == 0) {
-        int old = dex.cursor;
+        int old = dex.cursor, jumped = 0;
         if (key_rep(KEY_UP) && dex.pos > 0) dex_goto(dex.pos - 1);
         if (key_rep(KEY_DOWN)) dex_goto(dex.pos + 1);
-        if (key_rep(KEY_LEFT) || key_rep(KEY_L)) dex_goto(dex.pos - DEX_ROWS);
-        if (key_rep(KEY_RIGHT) || key_rep(KEY_R)) dex_goto(dex.pos + DEX_ROWS);
-        if (old != dex.cursor) dex_list_redraw();
+        if (key_rep(KEY_LEFT) || key_rep(KEY_L)) { dex_goto(dex.pos - DEX_ROWS); jumped = 1; }
+        if (key_rep(KEY_RIGHT) || key_rep(KEY_R)) { dex_goto(dex.pos + DEX_ROWS); jumped = 1; }
+        if (old != dex.cursor) {
+            sfx_play(jumped ? SFX_TAB : SFX_CURSOR);
+            dex_list_redraw();
+        }
         if (key_hit(KEY_B)) {
+            sfx_play(SFX_MENU_CLOSE);
+            music_set_duck(0);
             canvas_clear();
             start_menu_open();
         } else if (key_hit(KEY_START) || key_hit(KEY_SELECT)) {
-            sfx_play(SFX_CONFIRM);
+            sfx_play(SFX_MENU_OPEN);
             dex.state = 2;
             dex.frow = 0;
             dex_list_redraw();
         } else if (key_hit(KEY_A) && dex_list_n) {
+            sfx_play(SFX_CONFIRM);
+            sfx_play_cry(dex.cursor, CRY_NORMAL);
+            music_set_duck(1);
             dex.state = 1;
             dex.back = 0;
             dex_detail_redraw();
@@ -654,8 +850,16 @@ static void dex_update(void)
     int max = panel_max_scroll();
     if (key_down(KEY_DOWN)) dex.target_px = clampi(dex.target_px + 3, 0, max);
     if (key_down(KEY_UP)) dex.target_px = clampi(dex.target_px - 3, 0, max);
-    if (key_hit(KEY_R)) dex.target_px = clampi(dex.target_px + PANEL_H, 0, max);
-    if (key_hit(KEY_L)) dex.target_px = clampi(dex.target_px - PANEL_H, 0, max);
+    if (key_hit(KEY_R)) {
+        int old_t = dex.target_px;
+        dex.target_px = clampi(dex.target_px + PANEL_H, 0, max);
+        if (dex.target_px != old_t) sfx_play(SFX_PAGE);
+    }
+    if (key_hit(KEY_L)) {
+        int old_t = dex.target_px;
+        dex.target_px = clampi(dex.target_px - PANEL_H, 0, max);
+        if (dex.target_px != old_t) sfx_play(SFX_PAGE);
+    }
     if (dex.scroll_px != dex.target_px) {
         int d = dex.target_px - dex.scroll_px;
         int step = absi(d) > 24 ? absi(d) / 4 : absi(d) > 3 ? 3 : absi(d);
@@ -667,19 +871,25 @@ static void dex_update(void)
     if (key_rep(KEY_RIGHT)) change = 1;
     if (change && dex_list_n) {
         dex_goto((dex.pos + change + dex_list_n) % dex_list_n);
+        sfx_play(SFX_TAB);
+        sfx_play_cry(dex.cursor, CRY_NORMAL);
         dex_detail_redraw();
     }
     if (key_hit(KEY_A)) {
         dex.back ^= 1;
         load_monster_gfx(0, dex.cursor, dex.back);
+        sfx_play_cry(dex.cursor, dex.back ? CRY_HAPPY : CRY_NORMAL);
     }
     if (key_hit(KEY_SELECT)) {
         sfx_play(SFX_CONFIRM);
+        music_set_duck(0);
         panel_enable(0);
         kin_area_open(dex.cursor, dex_area_back);
         return;
     }
     if (key_hit(KEY_B)) {
+        sfx_play(SFX_CANCEL);
+        music_set_duck(0);
         panel_enable(0);
         dex.state = 0;
         dex_list_redraw();

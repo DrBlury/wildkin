@@ -25,7 +25,7 @@ STAB = [PPQ * 3 // 2, PPQ * 3 // 2, PPQ]
 PAD_I = pad(INTRO, voices=2, center=62, rhythm=STAB)
 PAD_L = pad(LOOP, voices=2, center=62, rhythm=STAB)
 
-song("BATTLE", "Wild Bout", tempo=5.5, chords=LOOP, level=0.95, channels=[
+song("BATTLE", "Wild Bout", tempo=5.5, chords=LOOP, level=1.02, channels=[
     ch("lead", "saw_lead", MELODY, vol=96, gate=7, check=True),
     ch("shadow", "pulse", "k-12 " + MELODY, vol=40, gate=6, detune=6),
     ch("bass", "synth_bass", bass(INTRO, "drive16", low=33) + " L " + bass(LOOP, "oct8", low=33),

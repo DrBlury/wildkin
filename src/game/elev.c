@@ -203,6 +203,7 @@ static const ElevFeat *elev_secret_find(int x, int y)
         if (x >= f->x && y >= f->y && x < f->x + f->w && y < f->y + f->h) {
             travel_secret_set(b);
             elev_mark_found(f, 1);
+            sfx_play(SFX_SECRET);
             return f;
         }
         b++;
@@ -236,6 +237,34 @@ static int elev_attr(int x, int y, int a)
 
 static int elev_floor(int x, int y) { return EV_LO(elev_at(x, y)); }
 static int elev_hidden(int x, int y) { return EV_COVER(elev_at(x, y)) == EC_HIDDEN; }
+static int elev_is_stairs(int x, int y) { return map_elevated && EK_IS_STAIRS(EV_KIND(elev_at(x, y))); }
+
+/* Immediate low/high landing cell of a staircase: wandering NPCs stay clear
+ * so they never cork a one-tile stair entrance. */
+static int elev_is_stair_mouth(int x, int y)
+{
+    if (!map_elevated) return 0;
+    for (int d = 0; d < 4; d++) {
+        u16 e = elev_at(x + DIR_DX[d], y + DIR_DY[d]);
+        if (!EK_IS_STAIRS(EV_KIND(e))) continue;
+        int up = EK_UP(EV_KIND(e));
+        if (d == up || d == DIR_BACK[up]) return 1;
+    }
+    return 0;
+}
+
+/* Stairs connect lo and lo+1 as a single physical ramp (never an overpass
+ * and underpass), so an actor on stairs shares its surface with both levels. */
+static int elev_same_level(int x, int y, int lv_a, int lv_b)
+{
+    if (lv_a == lv_b || !map_elevated) return 1;
+    u16 e = elev_at(x, y);
+    if (EK_IS_STAIRS(EV_KIND(e))) {
+        int lo = EV_LO(e);
+        return (lv_a == lo || lv_a == lo + 1) && (lv_b == lo || lv_b == lo + 1);
+    }
+    return 0;
+}
 
 /* Can an actor at (x0, y0) on `level` step in `dir`? ELEV_FLOOR: onto the
  * ground (terrain rules apply), ELEV_TOP: onto a deck / tunnel top (the

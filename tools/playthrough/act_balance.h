@@ -127,6 +127,7 @@ static void qa_act_pass(int include_wild)
             char label[120];
             snprintf(label, sizeof(label), "%s arrival team mean within 2 levels of lowest Master kin", act->name);
             CHECK(mean >= lowest - 2 && mean <= lowest + 2, label);
+            if (a == 1) CHECK(mean >= lowest - 1, "II East arrival team mean reaches at least Master minus 1");
             snprintf(label, sizeof(label), "%s no extra wild bouts needed (at least Master minus 4)", act->name);
             CHECK(mean >= lowest - 4, label);
         }
@@ -150,6 +151,36 @@ static void qa_act_pass(int include_wild)
     }
 }
 
+static void test_endgame_economy(void)
+{
+    int lumen_sink = 0, cinder_sink = 0, dream_sink = 0;
+    int dream_shards = 0, cinder_shards = 0;
+    int dream_revive = 0, dream_tonic = 0, dream_tea = 0, dream_lure = 0;
+    for (unsigned i = 0; i < sizeof(LUMEN_STOCK); i++) {
+        int it = LUMEN_STOCK[i];
+        CHECK(ITEMS[it].price > 0, "Lumen stock item has non-zero price");
+        lumen_sink += ITEMS[it].price;
+    }
+    for (unsigned i = 0; i < sizeof(CINDER_STOCK); i++) {
+        int it = CINDER_STOCK[i];
+        cinder_sink += ITEMS[it].price;
+        if (ITEMS[it].kind == IK_SHARD) cinder_shards++;
+    }
+    for (unsigned i = 0; i < sizeof(DREAM_STOCK); i++) {
+        int it = DREAM_STOCK[i];
+        dream_sink += ITEMS[it].price;
+        if (ITEMS[it].kind == IK_SHARD) dream_shards++;
+        if (it == ITEM_WAKE_BELL) dream_revive = 1;
+        if (it == ITEM_GRAND_TONIC) dream_tonic = 1;
+        if (it == ITEM_MINT_TEA) dream_tea = 1;
+        if (it == ITEM_LURE_INCENSE) dream_lure = 1;
+    }
+    CHECK(lumen_sink >= 10000 && cinder_sink >= 15000 && dream_sink >= 25000,
+          "mid/late-game shops provide substantial coin sinks");
+    CHECK(cinder_shards >= 2 && dream_shards >= 7 && dream_revive && dream_tonic && dream_tea && dream_lure,
+          "endgame shops stock shards, revivals, grand tonics, honey drops and lures");
+}
+
 static void test_act_balance(void)
 {
     CHECK(QA_ACT_COUNT == 8 && TRAINERS[TR_FARA].count > 0 && qa_zone_bouts(MAP_BROOKMILL_TRAIL) == 6,
@@ -161,5 +192,6 @@ static void test_act_balance(void)
     qa_act_pass(1);
     puts("QA zero-wild stress diagnostic (normal-rate pass tests no extra grinding):");
     qa_act_pass(0);
+    test_endgame_economy();
     party_count = 0;
 }

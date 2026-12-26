@@ -168,7 +168,8 @@ def map_usage(root=ROOT):
     files = [f for f in glob.glob(os.path.join(base, '**', '*'), recursive=True) if f.endswith(('.h', '.inc', '.c'))]
     arrays = {}
     for f in files:
-        s = open(f).read()
+        with open(f) as fh:
+            s = fh.read()
         for m in re.finditer(r'\[MAP_(\w+)\]\s*=\s*\{\s*[^,]+,\s*[^,]+,\s*TS_(\w+)\s*,([^}]*)', s):
             dec = re.findall(r'(\w+_DECOR)\b', m.group(3))
             maps[m.group(1)] = (m.group(2), dec[0] if dec else None)

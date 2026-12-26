@@ -54,8 +54,8 @@ def style(**kw):
         shade='g_dkr',                  # tuft outlines
         gap=['g_mid', 'g_dk', 'g_dkr'],  # deep-grass shadow, top -> bottom
         ground='GRASS',                 # terrain showing between the back tips
-        ground_rows=2,                  # rows of ground above the shadow
-        top_mix=0.45,                   # how much shadow is dithered into those rows
+        ground_rows=3,                  # rows of ground above the shadow
+        top_mix=0.32,                   # how much shadow is dithered into those rows
         back=['tuft', 'fan', 'pair'],   # tuft shapes of the back row
         front=['tuft', 'fan', 'pair'],  # ... and of the front row
         back_n=3, front_n=3,            # tufts per row
@@ -591,6 +591,15 @@ def compact(out, candidates):
             for row in out.get(key) or []:
                 for e in row:
                     yield e
+        for bl in out.get('blends') or []:
+            for q in bl['q']:
+                for row in q:
+                    for e in row:
+                        yield e
+        for ms in out.get('masses') or []:
+            for e4 in ms['pieces']:
+                for e in e4:
+                    yield e
     for e in ents():
         used.add(e & 1023)
     for (first, frames, period) in out.get('anims', []):
@@ -620,6 +629,10 @@ def compact(out, candidates):
     for key in ('path_q', 'water_q'):
         if out.get(key):
             out[key] = [[fix(e) for e in row] for row in out[key]]
+    for bl in out.get('blends') or []:
+        bl['q'] = [[[fix(e) for e in row] for row in q] for q in bl['q']]
+    for ms in out.get('masses') or []:
+        ms['pieces'] = [[fix(e) for e in e4] for e4 in ms['pieces']]
     out['anims'] = [(remap[f], fr, p) for (f, fr, p) in out.get('anims', [])]
     for key in ('water_first', 'flower_first'):
         if key in out:
@@ -728,16 +741,16 @@ def preview(path, scale=3):
                 for cx in range(8):
                     v = [0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2][hash2(cx, cy, 5) % 16]
                     put(vd['variants'][v]['poses'][0], cx * 16, cy * 16)
-            # a person standing in cell (3, 2): sprite then the front overlay
+            # a person standing in cell (3, 2): 16x16 sprite (2px lift) then the front overlay
             spr = pl_frames[3]
-            for ty in range(4):
+            for ty in range(2):
                 for tx in range(2):
                     words = spr[ty * 2 + tx]
                     for y in range(8):
                         for x in range(8):
                             i = (words[y] >> (4 * x)) & 15
                             if i:
-                                band[16 + ty * 8 + y][48 + tx * 8 + x] = c15_to_rgb(pl_pal[i])
+                                band[30 + ty * 8 + y][48 + tx * 8 + x] = c15_to_rgb(pl_pal[i])
             put(vd['variants'][0]['fronts'][0], 48, 32)
             x = 8 * 16 + 8
             for v, d in enumerate(vd['variants']):

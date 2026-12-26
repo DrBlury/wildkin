@@ -99,7 +99,7 @@ static int demo_move(const char *name)
     want[n] = 0;
     for (int mv = 0; mv < MOVE_TABLE_SIZE; mv++)
         if (MOVES[mv].name && !strcmp(MOVES[mv].name, want)) {
-            party[0].moves[0] = (u8)mv;
+            party[0].moves[0] = (u16)mv;
             party[0].pp[0] = MOVES[mv].pp;
             return 1;
         }

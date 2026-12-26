@@ -67,7 +67,7 @@ static void test_rules(void)
     CHECK(m.name[0] == 0, "naming a kin after its species clears the nickname");
     kin_set_name(&m, "");
     CHECK(m.name[0] == 0 && name_is(&m, "FLARIX"), "an empty name clears it");
-    CHECK(sizeof(BoxMon) == 36 && sizeof(Monster) == 56, "kin are 56 bytes, Shelf kin 36");
+    CHECK(sizeof(BoxMon) == 40 && sizeof(Monster) == 60, "kin are 60 bytes, Shelf kin 40");
     CHECK(sizeof(SaveData) <= SAVE_SLOT_SIZE, "the named save still fits its 16 KB slot");
     printf("   (SaveData is %u of %u bytes)\n", (unsigned)sizeof(SaveData), (unsigned)SAVE_SLOT_SIZE);
 }
@@ -297,7 +297,7 @@ static void test_save(void)
     memset(sram, 0xFF, sizeof(sram));
     CHECK(save_write_to(sram), "a save with nicknames writes");
     new_game();
-    CHECK(save_load_from(sram) == SAVE_VERSION && SAVE_VERSION == 7, "it loads back as version 7");
+    CHECK(save_load_from(sram) == SAVE_VERSION && SAVE_VERSION == 8, "it loads back as version 8");
     CHECK(name_is(&party[0], "BLAZE") && !strcmp(box_name(&storage[0]), "ZIP-ZAP!") &&
           !strcmp(box_name(&storage[1]), "GOLEMIT") && money == 777,
           "team and Shelf nicknames survive a save");
@@ -335,7 +335,7 @@ static void write_v4(u8 *dst, int slot_offset)
         o->level = b->level;
         o->flags = b->flags;
         o->bond = b->bond;
-        memcpy(o->moves, b->moves, sizeof(o->moves));
+        for (int j = 0; j < MAX_MOVES; j++) o->moves[j] = move_to_u8(b->moves[j]);
         o->xp = b->xp;
         o->pot = b->pot;
         o->temper = b->temper;

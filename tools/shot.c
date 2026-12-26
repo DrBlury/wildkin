@@ -107,7 +107,7 @@ static void write_png(struct mCore *core, const char *path, unsigned w, unsigned
 
 static struct {
     char prefix[160];
-    int step, active, frame, count;
+    int step, active, frame, count, scale;
     unsigned w, h;
 } rec;
 
@@ -125,7 +125,7 @@ static void run_frame(struct mCore *core)
     if (rec.frame++ % rec.step) return;
     char path[200];
     snprintf(path, sizeof(path), "%s_%04d.png", rec.prefix, rec.count++);
-    write_png(core, path, rec.w, rec.h, 1);
+    write_png(core, path, rec.w, rec.h, (unsigned)(rec.scale >= 1 ? rec.scale : 1));
 }
 
 static unsigned parse_keys(const char *s)
@@ -152,12 +152,25 @@ static unsigned parse_keys(const char *s)
 
 int main(int argc, char **argv)
 {
-    if (argc < 3) {
-        fprintf(stderr, "usage: %s rom.gba script.txt [save.sav]\n", argv[0]);
+    int shot_scale = 2;
+    const char *pos[4];
+    int npos = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--scale") && i + 1 < argc) {
+            shot_scale = atoi(argv[++i]);
+        } else if (!strncmp(argv[i], "--scale=", 8)) {
+            shot_scale = atoi(argv[i] + 8);
+        } else if (npos < 4) {
+            pos[npos++] = argv[i];
+        }
+    }
+    if (shot_scale < 1) shot_scale = 1;
+    if (npos < 2) {
+        fprintf(stderr, "usage: %s [--scale N] rom.gba script.txt [save.sav]\n", argv[0]);
         return 1;
     }
     mLogSetDefaultLogger(&quiet_logger);
-    struct mCore *core = mCoreFind(argv[1]);
+    struct mCore *core = mCoreFind(pos[0]);
     if (!core || !core->init(core)) {
         fprintf(stderr, "cannot create core\n");
         return 1;
@@ -166,15 +179,15 @@ int main(int argc, char **argv)
     unsigned w, h;
     core->desiredVideoDimensions(core, &w, &h);
     core->setVideoBuffer(core, frame, 256);
-    if (!mCoreLoadFile(core, argv[1])) {
-        fprintf(stderr, "cannot load %s\n", argv[1]);
+    if (!mCoreLoadFile(core, pos[0])) {
+        fprintf(stderr, "cannot load %s\n", pos[0]);
         return 1;
     }
     static unsigned char sram[65536];
     size_t sram_len = 32768;
     memset(sram, 0xFF, sizeof(sram));
-    if (argc > 3) {
-        FILE *sf = fopen(argv[3], "rb");
+    if (npos > 2) {
+        FILE *sf = fopen(pos[2], "rb");
         if (sf) {
             sram_len = fread(sram, 1, sizeof(sram), sf);
             fclose(sf);
@@ -183,9 +196,9 @@ int main(int argc, char **argv)
     core->loadSave(core, VFileMemChunk(sram, sram_len));
     core->reset(core);
 
-    FILE *script = fopen(argv[2], "r");
+    FILE *script = fopen(pos[1], "r");
     if (!script) {
-        perror(argv[2]);
+        perror(pos[1]);
         return 1;
     }
     char line[256];
@@ -217,13 +230,15 @@ int main(int argc, char **argv)
             if (strcmp(a2, "off")) layers_off &= ~bit;
             else layers_off |= bit;
         } else if (!strcmp(cmd, "shot")) {
-            write_png(core, a1, w, h, 2);
+            int sc = (n >= 3 && atoi(a2) >= 1) ? atoi(a2) : shot_scale;
+            write_png(core, a1, w, h, (unsigned)sc);
             printf("wrote %s\n", a1);
         } else if (!strcmp(cmd, "rec")) {
             snprintf(rec.prefix, sizeof(rec.prefix), "%s", a1);
             rec.step = atoi(a2) > 0 ? atoi(a2) : 2;
             rec.active = 1;
             rec.frame = rec.count = 0;
+            rec.scale = 1;
             rec.w = w;
             rec.h = h;
         } else if (!strcmp(cmd, "stop")) {

@@ -75,6 +75,17 @@ static void (*battle_music_hook)(int cue);
 
 static void battle_set_title(const char *name, int master); /* battle_ui.c */
 
+static void battle_format_title(char *dst, unsigned cap, const char *name, int master)
+{
+    int spaced = 0;
+    for (const char *c = name; *c; c++)
+        if (*c == ' ') spaced = 1;
+    dst[0] = 0;
+    if (!spaced) str_copy(dst, master ? "HALL MASTER " : "WARDEN ");
+    if (str_len(dst) + str_len(name) < cap)
+        str_put(dst, name);
+}
+
 static void battle_cue(int cue)
 {
     if (battle_music_hook) battle_music_hook(cue);
@@ -164,6 +175,9 @@ static struct {
     u8 participants_by_foe[2]; /* party-slot masks for each active foe */
     s8 stages[BATTLE_ACTORS][STAT_COUNT];
     u8 flinch[BATTLE_ACTORS];
+    u8 guard[BATTLE_ACTORS];        /* 0 none, 1 plain, 2 thorny (1/8 touch), 3 mirror (WILL+1) */
+    u8 guard_streak[BATTLE_ACTORS]; /* consecutive EF_GUARD uses (halves odds each turn) */
+    u8 hit_this_turn[BATTLE_ACTORS];/* took attack damage earlier this turn (EF_REVENGE) */
     u8 participants;          /* party slots that fought the current foe */
     u8 fought;                /* party slots that took part in this bout */
     u8 no_run;                /* story bouts: running is refused */
@@ -458,13 +472,15 @@ static int can_act(int side)
 static void apply_secondary(int side, const Move *mv)
 {
     int foe = battle_target(side);
-    Monster *def = side_mon(foe);
+    Monster *att = side_mon(side), *def = side_mon(foe);
     if (mv->effect == EF_NONE || mv->effect == EF_HIGHCRIT || mv->effect == EF_TWICE ||
         mv->effect == EF_DRAIN || mv->effect == EF_RECOIL || mv->effect == EF_PUNISH ||
         mv->effect == EF_DESPERATE || mv->effect == EF_BRIM || mv->effect == EF_MULTI ||
-        mv->effect == EF_HEAL)
+        mv->effect == EF_HEAL || mv->effect == EF_GUARD || mv->effect == EF_PIERCE ||
+        mv->effect == EF_CLEANSE || mv->effect == EF_REVENGE || mv->effect == EF_TEAM_BUFF ||
+        mv->effect == EF_RISK_BOOST || mv->effect == EF_EXECUTION || mv->effect == EF_STAT_SCALE)
         return;
-    if ((int)rng_range(100) >= mv->chance) return;
+    if (mv->chance == 0 || (int)rng_range(100) >= mv->chance) return;
     switch (mv->effect) {
     case EF_STATUS:
         if (def->hp > 0 && def->status == STATUS_NONE && !status_immune(def, mv->param))
@@ -483,9 +499,32 @@ static void apply_secondary(int side, const Move *mv)
         break;
     case EF_SELF_STAT:
     case EF_SELF_DOWN:
-        if (side_mon(side)->hp == 0) break;
+        if (att->hp == 0) break;
         for (int s = 0; s < STAT_COUNT; s++)
             if (mv->param & SM(s)) change_stat(side, s, mv->stages);
+        break;
+    case EF_SPREAD:
+        if (def->hp == 0) break;
+        if (mv->stages != 0) change_stat(foe, mv->param, mv->stages);
+        else if (mv->param > 0 && def->status == STATUS_NONE && !status_immune(def, mv->param))
+            inflict_status(foe, mv->param);
+        break;
+    case EF_SIPHON_STAT: {
+        int st = mv->stages > 0 ? mv->stages : 1;
+        if (def->hp > 0) change_stat(foe, mv->param, -st);
+        if (att->hp > 0) change_stat(side, mv->param, st);
+        break;
+    }
+    case EF_DISPEL:
+        if (mv->param == 1) {
+            int n = battle.pair ? BATTLE_ACTORS : 2;
+            for (int a = 0; a < n; a++)
+                for (int s = 0; s < STAT_COUNT; s++) battle.stages[a][s] = 0;
+            bsay("All stat changes were wiped away!");
+        } else if (def->hp > 0) {
+            for (int s = 0; s < STAT_COUNT; s++) battle.stages[foe][s] = 0;
+            bsay_side(foe, "'s stat changes were wiped away!");
+        }
         break;
     }
 }
@@ -515,7 +554,54 @@ static int trait_absorbs(const Monster *def, int move)
 static int move_targets_foe(const Move *mv)
 {
     return mv->cat != CAT_STATUS || mv->effect == EF_STATUS || mv->effect == EF_FOE_STAT ||
-           mv->effect == EF_FOE_STATS;
+           mv->effect == EF_FOE_STATS || mv->effect == EF_SIPHON_STAT ||
+           (mv->effect == EF_DISPEL && mv->param == 0);
+}
+
+/* Check EF_GUARD on `foe`; returns 1 if the move was blocked. */
+static int guard_blocks_move(int side, int foe, const Move *mv)
+{
+    if (!battle.guard[foe]) return 0;
+    if (mv->effect == EF_PIERCE) {
+        bsay_side(side, " pierced right through the guard!");
+        return 0;
+    }
+    bsay_side(foe, " guarded against the blow!");
+    if (battle.guard[foe] == 2 && mv->cat == CAT_PHYS && side_mon(side)->hp > 0) {
+        int chip = side_mon(side)->max_hp / 8;
+        if (chip < 1) chip = 1;
+        bev_push(EV_HIT, side, 0, 0);
+        damage_side(side, chip);
+        bsay_side(side, " was stung by the guard!");
+        check_faint(side);
+    } else if (battle.guard[foe] == 3 && side_mon(foe)->hp > 0) {
+        change_stat(foe, STAT_SPD, 1);
+    }
+    return 1;
+}
+
+static int cleanse_actor(int side, int heal_pct)
+{
+    Monster *m = side_mon(side);
+    if (m->hp == 0) return 0;
+    int did = 0;
+    if (m->status != STATUS_NONE) {
+        cure_status(side);
+        did = 1;
+    }
+    for (int s = 0; s < STAT_COUNT; s++) {
+        if (battle.stages[side][s] < 0) {
+            battle.stages[side][s] = 0;
+            did = 1;
+        }
+    }
+    if (heal_pct > 0 && m->hp < m->max_hp) {
+        int amt = m->max_hp * heal_pct / 100;
+        if (amt < 1) amt = 1;
+        heal_side(side, amt);
+        did = 1;
+    }
+    return did;
 }
 
 /* Handles absorbing and floating traits; returns 1 if the move was stopped. */
@@ -559,6 +645,7 @@ static void use_status_move(int side, int move)
     int foe = battle_target(side);
     Monster *att = side_mon(side), *def = side_mon(foe);
     const Move *mv = &MOVES[move];
+    if (move_targets_foe(mv) && guard_blocks_move(side, foe, mv)) return;
     if (move_targets_foe(mv) && trait_blocks_move(side, move)) return;
     if (mv->effect == EF_STATUS) {
         if (def->status == STATUS_NONE && mv->param == STATUS_SLP && def->trait == TR_WAKEFUL) {
@@ -591,32 +678,89 @@ static void use_status_move(int side, int move)
         bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
         heal_side(side, att->max_hp / 2 > 0 ? att->max_hp / 2 : 1);
         bsay_side(side, " recovered its vigor!");
+    } else if (mv->effect == EF_GUARD) {
+        int streak = battle.guard_streak[side];
+        if (streak > 0 && rng_range(1u << (streak > 4 ? 4 : streak)) != 0) {
+            battle.guard_streak[side] = 0;
+            bsay("But it failed!");
+            return;
+        }
+        battle.guard[side] = (u8)(1 + mv->param);
+        battle.guard_streak[side] = (u8)(streak < 4 ? streak + 1 : 4);
+        bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
+        bsay_side(side, " braced behind a guard!");
+    } else if (mv->effect == EF_CLEANSE) {
+        bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
+        int did = cleanse_actor(side, mv->param);
+        int partner_did = 0;
+        if (battle.pair && mv->stages > 0) partner_did = cleanse_actor(side ^ 2, mv->param);
+        if (did || partner_did)
+            bsay_side(side, partner_did ? " cleansed and refreshed the team!" : " shook off every trouble!");
+        else
+            bsay("But it already felt completely fine!");
+    } else if (mv->effect == EF_TEAM_BUFF) {
+        bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
+        for (int s = 0; s < STAT_COUNT; s++)
+            if (mv->param & SM(s)) change_stat(side, s, mv->stages);
+        if (battle.pair && side_mon(side ^ 2)->hp > 0)
+            for (int s = 0; s < STAT_COUNT; s++)
+                if (mv->param & SM(s)) change_stat(side ^ 2, s, mv->stages);
+    } else if (mv->effect == EF_RISK_BOOST) {
+        bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
+        for (int s = 0; s < STAT_COUNT; s++)
+            if (mv->param & SM(s)) change_stat(side, s, mv->stages);
+        change_stat(side, STAT_DEF, -1);
+        change_stat(side, STAT_SPD, -1);
+    } else if (mv->effect == EF_SIPHON_STAT) {
+        if (type_effectiveness(mv->type, def->species) == 0) {
+            bsay("But it failed!");
+            return;
+        }
+        bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST);
+        int st = mv->stages > 0 ? mv->stages : 1;
+        change_stat(foe, mv->param, -st);
+        change_stat(side, mv->param, st);
+    } else if (mv->effect == EF_DISPEL) {
+        if (mv->param == 1) {
+            bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST)->target = (u8)side;
+            int n = battle.pair ? BATTLE_ACTORS : 2;
+            for (int a = 0; a < n; a++)
+                for (int s = 0; s < STAT_COUNT; s++) battle.stages[a][s] = 0;
+            bsay("All stat changes were wiped away!");
+        } else {
+            bev_push(EV_ANIM, side, move, HITF_NODMG | HITF_LAST);
+            for (int s = 0; s < STAT_COUNT; s++) battle.stages[foe][s] = 0;
+            bsay_side(foe, "'s stat changes were wiped away!");
+        }
     }
 }
 
-static void use_move(int side, int move)
+static void use_move_on_target(int side, int foe, int move, int spread_scale)
 {
-    int foe = battle_target(side);
+    int saved_target = battle.target;
+    battle.target = foe;
     Monster *att = side_mon(side), *def = side_mon(foe);
     const Move *mv = &MOVES[move];
     char msg[BEV_TEXT], name[32];
 
-    side_name(msg, side);
-    str_put(msg, " used ");
-    str_put(msg, mv->name);
-    str_put(msg, "!");
-    bsay(msg);
-
+    if (def->hp == 0 || att->hp == 0) {
+        battle.target = saved_target;
+        return;
+    }
     if (!move_hits(side, mv)) {
         bev_push(EV_ANIM, side, move, HITF_MISS | HITF_LAST);
         bsay_side(side, "'s attack missed!");
+        battle.target = saved_target;
         return;
     }
-    if (mv->cat == CAT_STATUS) {
-        use_status_move(side, move);
+    if (guard_blocks_move(side, foe, mv)) {
+        battle.target = saved_target;
         return;
     }
-    if (trait_blocks_move(side, move)) return;
+    if (trait_blocks_move(side, move)) {
+        battle.target = saved_target;
+        return;
+    }
 
     int eff = move_effectiveness(move, att, def);
     if (eff == 0) {
@@ -625,18 +769,25 @@ static void use_move(int side, int move)
         str_put(msg, name);
         str_put(msg, "...");
         bsay(msg);
+        battle.target = saved_target;
         return;
     }
 
     int hits = mv->effect == EF_TWICE ? 2 : mv->effect == EF_MULTI ? multi_hit_count() : 1;
     int landed = 0, total = 0, said_att = 0, said_def = 0;
     for (int h = 0; h < hits && def->hp > 0 && att->hp > 0; h++) {
+        int always_crit = (mv->effect == EF_PIERCE && mv->param == 1);
         int crit_chance = mv->effect == EF_HIGHCRIT ? 8 : 16;
         if (att->trait == TR_KEEN_EYE) crit_chance /= 2;
-        int crit = rng_range((unsigned)crit_chance) == 0;
+        int crit = always_crit || (rng_range((unsigned)crit_chance) == 0);
         int roll = 85 + (int)rng_range(16);
         DamageResult dr = calc_damage(att, battle.stages[side], def, battle.stages[foe],
                                       move, crit, roll);
+        if (mv->effect == EF_REVENGE && battle.hit_this_turn[side]) dr.damage *= 2;
+        if (spread_scale != 100) {
+            dr.damage = dr.damage * spread_scale / 100;
+            if (eff > 0 && dr.damage < 1) dr.damage = 1;
+        }
         int dmg = dr.damage > def->hp ? def->hp : dr.damage;
         int held = 0;
         if (dmg >= def->hp && def->hp > 1) {
@@ -653,6 +804,7 @@ static void use_move(int side, int move)
         bev_push(EV_ANIM, side, move, flags);
         bev_push(EV_HIT, foe, flags, 0);
         damage_side(foe, dmg);
+        if (dmg > 0) battle.hit_this_turn[foe] = 1;
         total += dmg;
         landed++;
         if (crit) bsay("A perfect strike!");
@@ -692,6 +844,44 @@ static void use_move(int side, int move)
     apply_secondary(side, mv);
     check_faint(foe);
     check_faint(side);
+    battle.target = saved_target;
+}
+
+static void use_move(int side, int move)
+{
+    int foe = battle_target(side);
+    const Move *mv = &MOVES[move];
+    char msg[BEV_TEXT];
+
+    if (mv->effect != EF_GUARD) battle.guard_streak[side] = 0;
+
+    side_name(msg, side);
+    str_put(msg, " used ");
+    str_put(msg, mv->name);
+    str_put(msg, "!");
+    bsay(msg);
+
+    if (mv->cat == CAT_STATUS) {
+        if (!move_hits(side, mv)) {
+            bev_push(EV_ANIM, side, move, HITF_MISS | HITF_LAST);
+            bsay_side(side, "'s attack missed!");
+            return;
+        }
+        use_status_move(side, move);
+        return;
+    }
+
+    if (battle.pair && mv->effect == EF_SPREAD) {
+        int t0 = (side & 1) ? SIDE_ALLY : SIDE_ENEMY;
+        int t1 = t0 + 2;
+        int live0 = side_mon(t0)->hp > 0, live1 = side_mon(t1)->hp > 0;
+        int scale = (live0 && live1) ? 75 : 100;
+        if (live0) use_move_on_target(side, t0, move, scale);
+        if (live1 && side_mon(side)->hp > 0) use_move_on_target(side, t1, move, scale);
+        return;
+    }
+
+    use_move_on_target(side, foe, move, 100);
 }
 
 /* ---------------- AI ---------------- */
@@ -712,18 +902,34 @@ static int ai_score(const Monster *self, const s8 *st_self, const Monster *foe, 
     if (mv->cat == CAT_STATUS) {
         if (mv->effect == EF_HEAL)
             return self->hp * 2 < self->max_hp ? 70 : self->hp * 4 < self->max_hp * 3 ? 20 : 1;
+        if (mv->effect == EF_GUARD)
+            return self->hp * 2 < self->max_hp ? 28 : 10;
+        if (mv->effect == EF_CLEANSE) {
+            if (self->status != STATUS_NONE) return 75;
+            if (mv->param > 0 && self->hp * 2 < self->max_hp) return 55;
+            for (int s = 0; s < STAT_COUNT; s++)
+                if (st_self[s] < 0) return 45;
+            return 1;
+        }
+        if (mv->effect == EF_DISPEL) {
+            int pos = 0;
+            for (int s = 0; s < STAT_COUNT; s++) if (st_foe[s] > 0) pos += st_foe[s];
+            return pos >= 2 ? 65 : 2;
+        }
         if (move_targets_foe(mv) && move_effectiveness(move, self, foe) == 0) return 0;
         if (mv->effect == EF_STATUS)
             return (foe->status || status_immune(foe, mv->param) ||
                     type_effectiveness(mv->type, foe->species) == 0) ? 0 : 55;
         if (mv->effect == EF_FOE_STAT)
             return st_foe[mv->param] <= -2 ? 5 : 35;
+        if (mv->effect == EF_SIPHON_STAT)
+            return (st_foe[mv->param] > -2 && st_self[mv->param] < 3) ? 48 : 5;
         if (mv->effect == EF_FOE_STATS) {
             for (int s = 0; s < STAT_COUNT; s++)
                 if ((mv->param & SM(s)) && st_foe[s] > -2) return 40;
             return 5;
         }
-        /* self boosts: worth it while one of its stats is still low */
+        /* self / team / risk boosts: worth it while one of its stats is still low */
         for (int s = 0; s < STAT_COUNT; s++)
             if ((mv->param & SM(s)) && st_self[s] < 2) return 35;
         return 5;
@@ -732,19 +938,34 @@ static int ai_score(const Monster *self, const s8 *st_self, const Monster *foe, 
     int stab = species_has_type(self->species, mv->type) ? 3 : 2;
     int acc = mv->acc ? mv->acc : 100;
     int phys = mv->cat == CAT_PHYS;
-    int as = phys ? STAT_ATK : STAT_SPA, ds = phys ? STAT_DEF : STAT_SPD;
-    int ratio = apply_stage(self->stat[as], st_self[as]) * 10 / (apply_stage(foe->stat[ds], st_foe[ds]) + 1);
+    int as = (mv->effect == EF_STAT_SCALE && mv->param == 0) ? STAT_DEF : (phys ? STAT_ATK : STAT_SPA);
+    int ds = phys ? STAT_DEF : STAT_SPD;
+    int d_st = (mv->effect == EF_PIERCE && st_foe[ds] > 0) ? 0 : st_foe[ds];
+    int ratio = apply_stage(self->stat[as], st_self[as]) * 10 / (apply_stage(foe->stat[ds], d_st) + 1);
     int hits = mv->effect == EF_TWICE ? 2 : mv->effect == EF_MULTI ? 3 : 1;
+    int pow = move_power(move, self, foe);
+    if (mv->effect == EF_STAT_SCALE && (mv->param == 1 || mv->param == 2)) {
+        const s8 *st = mv->param == 1 ? st_self : st_foe;
+        int boosts = 0;
+        for (int i = 0; i < 5; i++) if (st[i] > 0) boosts += st[i];
+        if (boosts > 10) boosts = 10;
+        pow += boosts * 20;
+    }
+    if (mv->effect == EF_PIERCE && mv->param == 1) pow *= 2;
+    if (mv->effect == EF_REVENGE && battle_stat(self, st_self, STAT_SPE) < battle_stat(foe, st_foe, STAT_SPE))
+        pow = pow * 17 / 10;
     int trait = 10;   /* tenths */
     if ((self->trait == TR_BRUISER && phys) || (self->trait == TR_FOCUSED && !phys)) trait = 12;
     if (trait_surging(self, move)) trait = trait * 3 / 2;
     if (foe->trait == TR_THICK_FUR && (mv->type == T_BLAZE || mv->type == T_FROST)) trait /= 2;
     if (foe->trait == TR_BEDROCK && eff > 100) trait = trait * 3 / 4;
-    int score = move_power(move, self, foe) * hits * eff / 100 * stab / 2 * acc / 100 * ratio / 10 *
+    int score = pow * hits * eff / 100 * stab / 2 * acc / 100 * ratio / 10 *
                 trait / 10 + 1;
+    if (battle.pair && mv->effect == EF_SPREAD) score = score * 135 / 100;
     /* a sure knockout (lowest damage roll) is worth twice as much */
     if (eff > 0 && foe->hp > 0) {
-        int low = calc_damage(self, st_self, foe, st_foe, move, 0, 85).damage * (hits > 1 ? 2 : 1);
+        int crit = (mv->effect == EF_PIERCE && mv->param == 1);
+        int low = calc_damage(self, st_self, foe, st_foe, move, crit, 85).damage * (hits > 1 ? 2 : 1);
         if (low >= foe->hp) score *= 2;
     }
     return score;
@@ -753,6 +974,7 @@ static int ai_score(const Monster *self, const s8 *st_self, const Monster *foe, 
 static int ai_move_score(int side, int move)
 {
     int foe = battle_target(side);
+    if (MOVES[move].effect == EF_GUARD && battle.guard_streak[side] > 0) return 0;
     return ai_score(side_mon(side), battle.stages[side], side_mon(foe), battle.stages[foe], move);
 }
 
@@ -860,19 +1082,26 @@ static void entry_traits(int side)
 }
 
 /* A meal buff (craft.c) gives every kin you send out extra starting stages. */
+static void battle_pair_stage_meal(int actor)
+{
+    if (side_mon(actor)->hp <= 0) return;
+    int boosted = 0;
+    for (int stat = 0; stat < STAT_COUNT; stat++) {
+        int bonus = clampi(meal_stat_stage(stat), -6, 6);
+        if (!bonus) continue;
+        battle.stages[actor][stat] = (s8)clampi(battle.stages[actor][stat] + bonus, -6, 6);
+        boosted = 1;
+    }
+    if (boosted) {
+        bev_push(EV_STAT, actor, 1, 0);
+        bsay_side(actor, " is fired up by your cooking!");
+    }
+}
+
 static void apply_meal_stages(void)
 {
-    int any = 0;
-    for (int s = 0; s < STAT_COUNT; s++) {
-        int v = clampi(meal_stat_stage(s), -6, 6);
-        if (!v) continue;
-        battle.stages[SIDE_ALLY][s] = (s8)clampi(battle.stages[SIDE_ALLY][s] + v, -6, 6);
-        any = 1;
-    }
-    if (any && side_mon(SIDE_ALLY)->hp > 0) {
-        bev_push(EV_STAT, SIDE_ALLY, 1, 0);
-        bsay_side(SIDE_ALLY, " is fired up by your cooking!");
-    }
+    battle_pair_stage_meal(SIDE_ALLY);
+    if (battle.pair) battle_pair_stage_meal(SIDE_ALLY_2);
 }
 
 /* The warden's next kin comes out of its lantern. */
@@ -883,6 +1112,9 @@ static void enemy_send_out(int idx)
     battle.foe_paid[0] = 0;
     for (int s = 0; s < STAT_COUNT; s++) battle.stages[SIDE_ENEMY][s] = 0;
     battle.flinch[SIDE_ENEMY] = 0;
+    battle.guard[SIDE_ENEMY] = 0;
+    battle.guard_streak[SIDE_ENEMY] = 0;
+    battle.hit_this_turn[SIDE_ENEMY] = 0;
     battle.participants = (u8)(1u << battle.ally);
     battle.participants_by_foe[0] = battle.participants;
     battle.foe_entered = (u8)battle.turn;
@@ -915,6 +1147,8 @@ static void end_of_turn(void)
     for (int side = 0; side < (battle.pair ? BATTLE_ACTORS : 2); side++) {
         Monster *m = side_mon(side);
         battle.flinch[side] = 0;
+        battle.guard[side] = 0;
+        battle.hit_this_turn[side] = 0;
         if (m->hp == 0) continue;
         if (m->status == STATUS_BRN || m->status == STATUS_PSN) {
             int dmg = m->max_hp / 8 > 0 ? m->max_hp / 8 : 1;
@@ -1023,6 +1257,8 @@ static int battle_live_target(int actor, int preferred, unsigned live)
 /* The foe acts after the player used an item, switched or failed to run. */
 static void enemy_only_turn(void)
 {
+    for (int s = 0; s < 2; s++) { battle.guard[s] = 0; battle.hit_this_turn[s] = 0; }
+    battle.guard_streak[SIDE_ALLY] = 0;
     if (side_mon(SIDE_ENEMY)->hp > 0 && side_mon(SIDE_ALLY)->hp > 0 && can_act(SIDE_ENEMY))
         resolve_move_slot(SIDE_ENEMY, ai_choose_move(SIDE_ENEMY));
     end_of_turn();
@@ -1033,6 +1269,7 @@ static void battle_play(void);
 
 static void battle_take_turn(int ally_slot)
 {
+    for (int s = 0; s < 2; s++) { battle.guard[s] = 0; battle.hit_this_turn[s] = 0; }
     int sw = ai_want_switch();
     if (sw >= 0) {                       /* switching comes before any move */
         enemy_switch_to(sw);
@@ -1086,24 +1323,34 @@ static void award_xp(const Monster *foe)
     int base = monster_xp_yield(foe, battle.kind == BK_TRAINER);
     char msg[BEV_TEXT];
     int others = 0;
-    Monster *me = &party[battle.ally];
-    if (me->hp > 0 && me->level < MAX_LEVEL) {
-        int xp = monster_scaled_xp(xp_share(battle.ally, base), foe->level, me->level);
-        str_copy(msg, kin_name(me));
-        str_put(msg, " gained ");
-        str_put_int(msg, xp);
-        str_put(msg, " XP!");
-        bsay(msg);
-        bev_push(EV_XP, SIDE_ALLY, battle.ally, xp);
+    int active_count = battle.pair ? 2 : 1;
+    for (int a = 0; a < active_count; a++) {
+        int side = a ? SIDE_ALLY_2 : SIDE_ALLY;
+        int slot = a ? battle.ally2 : battle.ally;
+        if (a && slot == battle.ally) continue;
+        Monster *me = &party[slot];
+        if (me->hp > 0 && me->level < MAX_LEVEL) {
+            int xp = monster_scaled_xp(xp_share(slot, base), foe->level, me->level);
+            str_copy(msg, kin_name(me));
+            str_put(msg, " gained ");
+            str_put_int(msg, xp);
+            str_put(msg, " XP!");
+            bsay(msg);
+            bev_push(EV_XP, side, slot, xp);
+        }
     }
-    for (int i = 0; i < party_count; i++)
-        if (i != battle.ally && party[i].hp > 0 && party[i].level < MAX_LEVEL) others++;
+    for (int i = 0; i < party_count; i++) {
+        if (i == battle.ally || (battle.pair && i == battle.ally2)) continue;
+        if (party[i].hp > 0 && party[i].level < MAX_LEVEL) others++;
+    }
     if (!others) return;
     bsay(others == 1 ? "Your other kin gained XP too!" : "The rest of your team gained XP too!");
-    for (int i = 0; i < party_count; i++)
-        if (i != battle.ally && party[i].hp > 0 && party[i].level < MAX_LEVEL)
+    for (int i = 0; i < party_count; i++) {
+        if (i == battle.ally || (battle.pair && i == battle.ally2)) continue;
+        if (party[i].hp > 0 && party[i].level < MAX_LEVEL)
             bev_push(EV_XP, SIDE_ALLY, i,
                      monster_scaled_xp(xp_share(i, base), foe->level, party[i].level));
+    }
 }
 
 /* HOARDER: 10% per hoarding kin to bring back something after a win. */
@@ -1208,21 +1455,6 @@ static unsigned battle_pair_live(void)
     return live;
 }
 
-static void battle_pair_stage_meal(int actor)
-{
-    int boosted = 0;
-    for (int stat = 0; stat < STAT_COUNT; stat++) {
-        int bonus = clampi(meal_stat_stage(stat), -6, 6);
-        if (!bonus) continue;
-        battle.stages[actor][stat] = (s8)clampi(battle.stages[actor][stat] + bonus, -6, 6);
-        boosted = 1;
-    }
-    if (boosted) {
-        bev_push(EV_STAT, actor, 1, 0);
-        bsay_side(actor, " is fired up by your cooking!");
-    }
-}
-
 static void battle_pair_send_out(int actor, int idx);
 
 static int battle_pair_item_usable(int item, int target)
@@ -1312,9 +1544,8 @@ MAYBE_UNUSED static int battle_pair_setup(const TrainerTeam *first, const Traine
     battle.lose_line = first->lose_line;
     battle.lose_line2 = second->lose_line;
     battle_set_title(first->name ? first->name : "WARDEN", 0);
-    str_copy(battle.foe_title2, "WARDEN ");
-    if (second->name && str_len(second->name) + 7 < sizeof(battle.foe_title2))
-        str_put(battle.foe_title2, second->name);
+    battle_format_title(battle.foe_title2, sizeof(battle.foe_title2),
+                        second->name ? second->name : "WARDEN", 0);
     battle.participants_by_foe[0] = battle.participants_by_foe[1] =
         (u8)((1u << battle.ally) | (1u << battle.ally2));
     battle.participants = battle.participants_by_foe[0];
@@ -1322,6 +1553,14 @@ MAYBE_UNUSED static int battle_pair_setup(const TrainerTeam *first, const Traine
     battle.foe_paid[0] = battle.foe_paid[1] = 0;
     battle.target = SIDE_ENEMY;
     return 1;
+}
+
+static int battle_pair_reserve_count(void)
+{
+    int count = 0;
+    for (int i = 0; i < party_count; i++)
+        if (i != battle.ally && i != battle.ally2 && party[i].hp) count++;
+    return count;
 }
 
 static int battle_pair_reserve(int actor)
@@ -1347,6 +1586,9 @@ static void battle_pair_send_out(int actor, int idx)
     else battle.team_idx2 = idx;
     for (int stat = 0; stat < STAT_COUNT; stat++) battle.stages[actor][stat] = 0;
     battle.flinch[actor] = 0;
+    battle.guard[actor] = 0;
+    battle.guard_streak[actor] = 0;
+    battle.hit_this_turn[actor] = 0;
     if (!(actor & 1)) {
         battle.fought |= (u8)(1u << idx);
         for (int i = 0; i < 2; i++)
@@ -1406,6 +1648,10 @@ static void battle_pair_finish_turn(void)
     for (int i = 0; i < 2; i++) {
         int actor = i * 2;
         if (side_mon(actor)->hp) continue;
+        if (battle_pair_reserve_count() >= 2) {
+            battle.return_state = BST_FORCED;
+            return;
+        }
         int next = battle_pair_reserve(actor);
         if (next >= 0) battle_pair_send_out(actor, next);
     }
@@ -1444,6 +1690,10 @@ MAYBE_UNUSED static int battle_take_double_turn(const BattlePairAction actions[2
                                   !side_mon(actor)->pp[a->slot]))) return 0;
             move[actor] = a->slot;
         } else return 0;
+    }
+    for (int actor = 0; actor < BATTLE_ACTORS; actor++) {
+        battle.guard[actor] = 0;
+        battle.hit_this_turn[actor] = 0;
     }
     BattleTurnChoice ordered[4];
     int count = 0;
@@ -1579,6 +1829,10 @@ static void battle_switch_to(int slot, int forced)
         bev_push(EV_WITHDRAW, SIDE_ALLY, 0, 0);
     }
     for (int s = 0; s < STAT_COUNT; s++) battle.stages[SIDE_ALLY][s] = 0;
+    battle.flinch[SIDE_ALLY] = 0;
+    battle.guard[SIDE_ALLY] = 0;
+    battle.guard_streak[SIDE_ALLY] = 0;
+    battle.hit_this_turn[SIDE_ALLY] = 0;
     battle.ally = slot;
     battle.participants |= (u8)(1u << slot);
     battle.fought |= (u8)(1u << slot);
@@ -1753,6 +2007,11 @@ MAYBE_UNUSED static int battle_item_kind_usable(int kind)
     return kind == IK_HEAL || kind == IK_FULL_HEAL || kind == IK_WAKE || kind == IK_TEA ||
            kind == IK_XSTAT || kind == IK_LANTERN || kind == IK_HEAL_CURE || kind == IK_TEA_ALL ||
            kind == IK_REVIVE;
+}
+
+static int can_use_lantern(void)
+{
+    return battle.kind == BK_WILD && !battle.pair;
 }
 
 /* Use a bag item in battle on party slot `target`. Returns 0 if refused. */

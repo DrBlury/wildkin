@@ -510,6 +510,70 @@ static void test_almanac(void)
     int has_flarix = 0;
     for (int i = 0; i < dex_list_n; i++) has_flarix |= dex_list[i] == SP_FLARIX;
     CHECK(has_flarix && dex_list_n < SP_COUNT, "PLACE: THE VALE has the starters, not everyone");
+
+    /* AUD-07: map_region() classifies every map accurately, excluding MF_DEBUG and TEST_* */
+    int reg_all_ok = 1;
+    for (int m = 0; m < MAP_COUNT; m++) {
+        int r = map_region(m);
+        int excluded = (MAPS[m].flags & MF_DEBUG) || !strncmp(MAPS[m].name, "TEST ", 5);
+        if (excluded && r != -1) {
+            printf("  map_region(%d %s) = %d, expected -1\n", m, MAPS[m].name, r);
+            reg_all_ok = 0;
+        }
+        if (!excluded && (r < 0 || r >= REG_COUNT)) {
+            printf("  map_region(%d %s) = %d, out of range\n", m, MAPS[m].name, r);
+            reg_all_ok = 0;
+        }
+    }
+    CHECK(reg_all_ok && map_region(-1) == -1 && map_region(MAP_COUNT) == -1,
+          "map_region excludes MF_DEBUG/TEST_* and classifies every real map");
+    CHECK(map_region(MAP_TOWN) == REG_VALE && map_region(MAP_MEADOW) == REG_VALE &&
+              map_region(MAP_RISE) == REG_VALE && map_region(MAP_WOOD) == REG_VALE &&
+              map_region(MAP_LAKE) == REG_VALE && map_region(MAP_MAPLE_MARKET) == REG_VALE,
+          "core Vale maps (including MAP_MAPLE_MARKET) classify as REG_VALE");
+    CHECK(map_region(MAP_COPPERLINE) == REG_EAST && map_region(MAP_LUMEN) == REG_EAST &&
+              map_region(MAP_BROOKMILL_TRAIL) == REG_EAST && map_region(MAP_BROOKMILL) == REG_EAST &&
+              map_region(MAP_MISTFALL_GORGE) == REG_EAST && map_region(MAP_MISTBELL) == REG_EAST &&
+              map_region(MAP_ROOTCOIL_JUNGLE) == REG_EAST && map_region(MAP_CANOPY_HEARTH) == REG_EAST,
+          "east core and biome maps classify as REG_EAST");
+    CHECK(map_region(MAP_SALTWIND) == REG_WEST && map_region(MAP_PORT_BRINE) == REG_WEST &&
+              map_region(MAP_HERON_FEN) == REG_WEST && map_region(MAP_REEDWICK) == REG_WEST &&
+              map_region(MAP_GREYWATER_FJORD) == REG_WEST && map_region(MAP_CORALHOOK_REEF) == REG_WEST,
+          "coast core, fjord loop and coralhook biome classify as REG_WEST");
+    CHECK(map_region(MAP_FOOTHILLS) == REG_NORTH && map_region(MAP_TIMBERLINE) == REG_NORTH &&
+              map_region(MAP_FROSTPINE) == REG_NORTH && map_region(MAP_FROSTHOLLOW) == REG_NORTH &&
+              map_region(MAP_AURORA_RIDGE_1) == REG_NORTH && map_region(MAP_AURORA_RIDGE_2) == REG_NORTH &&
+              map_region(MAP_RIMEWIND_TUNDRA) == REG_NORTH && map_region(MAP_SPORELIGHT_HOLLOW) == REG_NORTH,
+          "north core, aurora loop and north biomes classify as REG_NORTH");
+    CHECK(map_region(MAP_HOLLOW_DOWNS) == REG_ASHEN && map_region(MAP_ASHEN_FIELDS) == REG_ASHEN &&
+              map_region(MAP_GRAVEWOOD) == REG_ASHEN && map_region(MAP_DUSKMERE) == REG_ASHEN &&
+              map_region(MAP_SCORCHWASTE_2) == REG_ASHEN,
+          "grim maps and Scorchwaste Ash classify as REG_ASHEN");
+    CHECK(map_region(MAP_CINDER_CROSSING) == REG_FAR && map_region(MAP_RAILHEAD) == REG_FAR &&
+              map_region(MAP_CINDER_ROAD) == REG_FAR && map_region(MAP_CINDERMOOR) == REG_FAR &&
+              map_region(MAP_MISTFEN) == REG_FAR && map_region(MAP_MOONVEIL) == REG_FAR &&
+              map_region(MAP_DREAMSPIRE) == REG_FAR && map_region(MAP_SCORCHWASTE_1) == REG_FAR &&
+              map_region(MAP_SAFFRON_DUNES) == REG_FAR && map_region(MAP_SUNWELL) == REG_FAR &&
+              map_region(MAP_SUNWELL_CISTERN) == REG_FAR,
+          "far maps, Scorchwaste 1 and desert biomes classify as REG_FAR");
+    CHECK(map_region(MAP_WILLOW_ACRE) == REG_FARM && map_region(MAP_FARMHOUSE) == REG_FARM &&
+              map_region(MAP_TT_SHORE) == -1 && map_region(MAP_TT_ICE) == -1 &&
+              map_region(MAP_TT_HALL) == -1 && map_region(MAP_TT_DARK) == -1 &&
+              map_region(MAP_EV_TEST) == -1,
+          "Willow Acre classifies as REG_FARM and TEST_* maps are excluded");
+    dex_regions_ready = 0;
+    dex_regions_build();
+    CHECK((dex_region_mask[SP_HOPSHI] & (1u << REG_ASHEN)) &&
+              (dex_region_mask[SP_HOPSHI] & (1u << REG_FAR)) &&
+              !(dex_region_mask[SP_HOPSHI] & (1u << REG_FARM)) &&
+              (dex_region_mask[SP_SCORCHION] & (1u << REG_FAR)) &&
+              !(dex_region_mask[SP_SCORCHION] & (1u << REG_FARM)) &&
+              (dex_region_mask[SP_TENGALE] & (1u << REG_NORTH)) &&
+              !(dex_region_mask[SP_TENGALE] & (1u << REG_FARM)) &&
+              (dex_region_mask[SP_KELPYRE] & (1u << REG_WEST)) &&
+              !(dex_region_mask[SP_KELPYRE] & (1u << REG_FARM)),
+          "loop/biome kin land in their true Almanac regions rather than WILLOW ACRE");
+
     memset(&dexf, 0, sizeof(dexf));
     dexf.type = T_ASTRAL + 1;
     dexf.own = DF_FRIENDS;
@@ -552,12 +616,29 @@ static const QuestDef TEST_QUESTS[4] = {
     { "OLD FRIEND", "Say hello to the hermit." },
 };
 
+static int std_borders_intact(int cx, int cy, int cw, int ch)
+{
+    for (int tx = cx + 1; tx < cx + cw - 1; tx++) {
+        for (int r = 0; r < 5; r++) {
+            u32 got = canvas[(cy * CANVAS_COLS + tx) * 8 + r];
+            if (got != ui_frame_std[1][r]) return 0;
+        }
+        for (int r = 3; r < 8; r++) {
+            u32 got = canvas[((cy + ch - 1) * CANVAS_COLS + tx) * 8 + r];
+            if (got != ui_frame_std[7][r]) return 0;
+        }
+    }
+    return 1;
+}
+
 static void test_quest_log(void)
 {
     setup_world();
     open_start();
     pick(SM_QUESTS);
     CHECK(game_mode == MODE_EXT && ext.update == qlog_update && qlog.count == 0, "QUESTS opens the (empty) log");
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "empty quest log keeps all window borders intact");
     tap(KEY_B);
     CHECK(game_mode == MODE_START_MENU, "B goes back to the START menu");
 
@@ -568,9 +649,13 @@ static void test_quest_log(void)
     pick(SM_QUESTS);
     CHECK(qlog.count == 2 && qlog.open == 1 && qlog.ids[0] == 2 && qlog.ids[1] == 1,
           "started quests are listed, open ones first");
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "quest list keeps all window borders intact");
     tap(KEY_DOWN);
     tap(KEY_A);
     CHECK(qlog.state == 1 && dex.content_lines >= 4 && (REG_DISPCNT & DCNT_BG2), "A shows the quest's goal");
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "quest details keeps all window borders intact");
     tap(KEY_B);
     CHECK(qlog.state == 0 && !(REG_DISPCNT & DCNT_BG2), "B goes back to the list");
     tap(KEY_B);
@@ -578,6 +663,26 @@ static void test_quest_log(void)
     quest_defs = QUESTS;
     quest_def_count = QUEST_COUNT;
     quest_reset();
+
+    /* Scrolled quest list + scrolled Field Notes keep top/bottom borders clear of text & arrows */
+    for (int q = 1; q < QUEST_COUNT && q < QUEST_MAX; q++) quest_set(q, 1);
+    open_start();
+    pick(SM_QUESTS);
+    for (int i = 0; i < QLOG_ROWS + 1; i++) tap(KEY_DOWN);
+    CHECK(qlog.scroll > 0 && qlog.scroll + QLOG_ROWS < qlog.count &&
+              std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "scrolled quest list (^ and } visible) keeps all window borders intact");
+    tap(KEY_SELECT);
+    for (int i = 0; i < NOTE_COUNT; i++)
+        if (saga_note_ability(i) == SAGA_LIGHT) saga_note(i, 0);
+    qlog.note_scroll = 1;
+    qlog_notes_redraw();
+    CHECK(qlog.state == 2 && std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "FIELD NOTES (with scroll arrows) keeps all window borders intact");
+    tap(KEY_B);
+    tap(KEY_B);
+    quest_reset();
+    for (int q = 1; q < QUEST_COUNT && q < QUEST_MAX; q++) quest_set(q, 0);
 }
 
 /* ---------------- Lorebook ---------------- */
@@ -601,8 +706,30 @@ static void test_lorebook(void)
         if (lb.count != total) all = 0;
     }
     CHECK(all, "every chapter lists all of its entries");
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "Lorebook chapters keep all window borders intact");
+    lb.ch_scroll = 1;
+    lb_chapters_redraw();
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "Lorebook scrolled chapters keep top/bottom borders intact");
+    lb.chapter = 0;
+    lb_collect();
+    lb.scroll = 1;
+    lb_entries_redraw();
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, CANVAS_COLS, 17),
+          "Lorebook scrolled entries keep top/bottom borders intact");
     tap(KEY_B);
     CHECK(game_mode == MODE_START_MENU, "B leaves the Lorebook");
+
+    /* Crafting list scroll arrow keeps clear of top border */
+    cg_open(-1, 0);
+    cg.scroll = 1;
+    cg.cursor = 1;
+    cg_list_redraw();
+    CHECK(std_borders_intact(0, 0, CANVAS_COLS, 3) && std_borders_intact(0, 3, 15, 12) &&
+              std_borders_intact(15, 3, 15, 12) && std_borders_intact(0, 15, CANVAS_COLS, 5),
+          "crafting screen (scrolled) keeps all window borders intact");
+    cg_close();
 }
 
 /* ---------------- kin viewer ---------------- */
@@ -624,6 +751,103 @@ static void test_kin_viewer(void)
     game_mode = MODE_FIELD;
 }
 
+/* ---------------- debug menu QA tools (AUD-08) ---------------- */
+
+static void test_debug_menu(void)
+{
+    fresh_game();
+    opt.admin = 0;
+    title_open(0);
+
+    /* Bounds & text-fit checks for debug menu, EVENTS and ACT submenus */
+    CHECK(DBG_ITEM_COUNT == 8 && DBGI_BACK == DBG_ITEM_COUNT - 1 && !strcmp(DBG_ITEMS[DBGI_BACK], "BACK"),
+          "DBGI_BACK is included in DBG_ITEM_COUNT");
+    int fits = 1;
+    for (int i = 0; i < DBG_ITEM_COUNT; i++)
+        if (24 + text_width(DBG_ITEMS[i]) > 228) fits = 0;
+    CHECK(24 + text_width("ADMIN MODE") <= 108, "ADMIN MODE label keeps clear of ON/OFF column");
+    for (int i = 0; i < DBGE_COUNT; i++)
+        if (22 + text_width(DBG_EVENT_LABELS[i]) >= 110) fits = 0;
+    for (int i = 0; i < ER_COUNT; i++)
+        if (text_width(DBG_EVENT_REGIONS[i]) > 102) fits = 0;
+    for (int i = 0; i < WX_COUNT; i++)
+        if (text_width(DBG_WEATHER_NAMES[i]) > 102) fits = 0;
+    for (int i = 0; i < DBG_HAPPENING_COUNT; i++)
+        if (text_width(DBG_HAPPENING_NAMES[i]) > 102) fits = 0;
+    for (int i = 0; i < OUTBREAK_COUNT; i++)
+        if (text_width(OUTBREAKS[i].name) > 102) fits = 0;
+    for (int i = 0; i < DBGA_COUNT; i++)
+        if (24 + text_width(DBG_ACT_LABELS[i]) >= 178) fits = 0;
+    CHECK(fits && 30 + (DBG_MENU_ROWS - 1) * 14 + FONT_HEIGHT < 134,
+          "debug menu, EVENTS and ACT labels/values fit within panel bounds");
+
+    /* Reach DBGI_BACK via scrolling and exit to title */
+    debug_open();
+    CHECK(game_mode == MODE_EXT && dbg.state == DBG_MENU, "debug_open starts on DBG_MENU");
+    for (int i = 0; i < DBG_ITEM_COUNT - 1; i++) tap(KEY_DOWN);
+    CHECK(dbg.cursor == DBGI_BACK && dbg.scroll == DBG_ITEM_COUNT - DBG_MENU_ROWS,
+          "scrolling down reaches DBGI_BACK");
+    tap(KEY_A);
+    CHECK(game_mode == MODE_TITLE && opt.admin == 0, "A on BACK returns to title without toggling opt.admin");
+
+    /* ACT submenu: sets act milestone flags cleanly and preserves opt.admin */
+    debug_open();
+    while (dbg.cursor != DBGI_ACT) tap(KEY_DOWN);
+    tap(KEY_A);
+    CHECK(dbg.state == DBG_ACT, "ACT submenu opens");
+    while (dbg.cursor != DBGA_ACT3) dbg.cursor < DBGA_ACT3 ? tap(KEY_DOWN) : tap(KEY_UP);
+    tap(KEY_A);
+    CHECK(story_act() == 3 && events_act() == 3 && flag(FLAG_STORM_CALMED) &&
+              flag(FLAG_VOLT_CREST) && flag(FLAG_FEN_RIVETS) && !flag(FLAG_TIDE_CREST) && !opt.admin,
+          "ACT 3 sets Volt + Rivets and preserves opt.admin");
+    while (dbg.cursor != DBGA_ACT7) tap(KEY_DOWN);
+    tap(KEY_A);
+    CHECK(story_act() == 7 && events_act() == 7 && flag(FLAG_LANTERN_CREST) && !flag(FLAG_CREST_DREAM),
+          "ACT 7 sets Lantern Crest without Dream Crest");
+    while (dbg.cursor != DBGA_POST) tap(KEY_DOWN);
+    tap(KEY_A);
+    CHECK(story_act() == 9 && flag(FLAG_OSSUREX_ANSWERED), "POSTGAME sets Ossurex answered");
+    while (dbg.cursor != DBGA_ACT1) tap(KEY_UP);
+    tap(KEY_A);
+    events_validate();
+    CHECK(story_act() == 1 && events_act() == 1 && !flag(FLAG_STORM_CALMED) &&
+              CARAVAN_ROUTE[events.caravan_map].min_act <= 1,
+          "ACT 1 clears later crests and keeps caravan/events valid");
+    while (dbg.cursor != DBGA_BACK) tap(KEY_DOWN);
+    tap(KEY_A);
+    CHECK(dbg.state == DBG_MENU && dbg.cursor == DBGI_ACT, "ACT BACK returns to DBG_MENU on ACT");
+
+    /* EVENTS submenu: force front/region/happening/outbreak/time safely */
+    while (dbg.cursor != DBGI_EVENTS) tap(KEY_UP);
+    tap(KEY_A);
+    CHECK(dbg.state == DBG_EVENTS, "EVENTS submenu opens");
+    while (events.front_region != ER_WEST) tap(KEY_RIGHT);
+    tap(KEY_DOWN); /* WEATHER FRONT */
+    while (events.front_kind != WX_FOG) tap(KEY_RIGHT);
+    tap(KEY_DOWN); /* HAPPENING */
+    while (events.active[2] != EV_TOURNEY) tap(KEY_RIGHT);
+    tap(KEY_DOWN); /* OUTBREAK */
+    tap(KEY_RIGHT); /* first outbreak */
+    tap(KEY_DOWN); /* CARAVAN */
+    tap(KEY_DOWN); /* TIME */
+    if (!time_is_night()) tap(KEY_RIGHT);
+    EventState forced = events;
+    events_validate();
+    CHECK(!memcmp(&events, &forced, sizeof(events)) &&
+              events_weather_here(MAP_HERON_FEN) == WX_FOG &&
+              events_active(EV_TOURNEY) && events_active(EV_OUTBREAK) && time_is_night() && !opt.admin,
+          "EVENTS forces weather front, happening, outbreak and night time cleanly");
+    tap(KEY_B);
+    CHECK(dbg.state == DBG_MENU && dbg.cursor == DBGI_EVENTS, "B leaves EVENTS back to DBG_MENU");
+    while (dbg.cursor != DBGI_BACK) tap(KEY_DOWN);
+    tap(KEY_A);
+    CHECK(game_mode == MODE_TITLE && events.front_kind == WX_FOG && !opt.admin,
+          "BACK to title keeps QA-staged events in memory without touching opt.admin");
+
+    canvas_clear();
+    game_mode = MODE_FIELD;
+}
+
 int main(void)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
@@ -637,6 +861,7 @@ int main(void)
     test_quest_log();
     test_lorebook();
     test_kin_viewer();
+    test_debug_menu();
     if (failures == 0) {
         printf("all ui checks passed\n");
         return 0;

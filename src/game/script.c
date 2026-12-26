@@ -288,12 +288,12 @@ static void script_keeper(void)
 /* ---- move re-teacher ---- */
 
 static const char *relearn_names[7];
-static u8 relearn_moves[6];
+static u16 relearn_moves[6];
 static int relearn_slot;
 
 static void relearn_pick_move(int c)
 {
-    if (c < 0 || relearn_names[c] == 0 || c >= 6 || relearn_moves[c] == 0xFF) return;
+    if (c < 0 || relearn_names[c] == 0 || c >= 6 || relearn_moves[c] == MOVE_NONE) return;
     learn_begin(relearn_slot, relearn_moves[c]);
 }
 
@@ -319,22 +319,25 @@ static void relearn_list(int slot)
 {
     if (slot < 0 || slot >= party_count) return;
     Monster *m = &party[slot];
+    const LearnEntry *ls = SPECIES[m->species].learnset;
+    int total = 0;
+    while (ls[total].level) total++;
     int n = 0;
-    for (const LearnEntry *e = SPECIES[m->species].learnset; e->level && n < 5; e++) {
-        if (e->level > m->level || monster_knows(m, e->move)) continue;
+    for (int i = total - 1; i >= 0 && n < 5; i--) {
+        if (ls[i].level > m->level || monster_knows(m, ls[i].move)) continue;
         int dup = 0;
         for (int k = 0; k < n; k++)
-            if (relearn_moves[k] == e->move) dup = 1;
+            if (relearn_moves[k] == ls[i].move) dup = 1;
         if (dup) continue;
-        relearn_moves[n] = e->move;
-        relearn_names[n++] = MOVES[e->move].name;
+        relearn_moves[n] = ls[i].move;
+        relearn_names[n++] = MOVES[ls[i].move].name;
     }
     if (!n) {
         dlg_say("It remembers everything it has ever learned. Impressive!");
         return;
     }
     relearn_slot = slot;
-    relearn_moves[n] = 0xFF;
+    relearn_moves[n] = MOVE_NONE;
     relearn_names[n++] = "CANCEL";
     dlg_ask("Which move should it remember?", relearn_names, n, relearn_pick_move);
 }
@@ -540,7 +543,7 @@ static void heal_answer(int c)
 
 /* ---------------- wardens ---------------- */
 
-static struct { int active, npc, phase, timer; } spot;
+static struct { int active, npc, phase, timer, cooldown_npc, cooldown; } spot;
 
 /* Only authored route pairs opt in; trainer IDs remain the saved bit indices. */
 static const u16 WARDEN_PAIRS[][2] = {
@@ -635,10 +638,16 @@ static int warden_sees(int i)
         if (ek == ELEV_BLOCK) return 0;
         x += DIR_DX[a->facing];
         y += DIR_DY[a->facing];
+        if (x < 0 || y < 0 || x >= map_w || y >= map_h) return 0;
         level = nl;
         if (x == player.x && y == player.y) return level == player.level;
-        if (ek != ELEV_TOP && (cell_attr(x, y) & A_SOLID)) return 0;
-        if (npc_at(x, y) >= 0 || npc_kin_at(x, y) >= 0) return 0;
+        if (ek != ELEV_TOP && (cell_attr(x, y) & (A_SOLID | A_LEDGE))) return 0;
+        if (ek == ELEV_TOP && travel_top_solid(x, y, level)) return 0;
+        if (npc_at_lv(x, y, level) >= 0 || npc_kin_at_lv(x, y, level) >= 0) return 0;
+        if (wild_at_lv(x, y, level) >= 0) return 0;
+        if (ek != ELEV_TOP && item_ball_at(x, y) >= 0) return 0;
+        if (follower_active() && follower.a.x == x && follower.a.y == y &&
+            follower.a.level == level) return 0;
     }
     return 0;
 }
@@ -648,6 +657,7 @@ static void check_spotting(void)
     if (!party_count || party_first_healthy() < 0) return;
     for (int i = 0; i < NPC_COUNT; i++) {
         if (!npc_visible[i] || NPCS[i].trainer == NO_TRAINER) continue;
+        if (spot.cooldown > 0 && i == spot.cooldown_npc) continue;
         if ((trainer_beaten(NPCS[i].trainer) && !events_rematch_ready(NPCS[i].trainer)) ||
             npc_state[i].moving) continue;
         if (!warden_sees(i)) continue;
@@ -665,13 +675,47 @@ static void check_spotting(void)
 static int spot_update(void)
 {
     if (!spot.active) return 0;
+    if (spot.npc < 0 || spot.npc >= NPC_COUNT) {
+        spot.active = 0;
+        return 0;
+    }
     Actor *a = &npc_state[spot.npc];
     spot.timer++;
+    if (spot.timer > 180) {
+        a->moving = 0;
+        a->ox = a->oy = 0;
+        a->hop = 0;
+        KinActor *k = &npc_kin[spot.npc];
+        if (k->shown) {
+            k->a.moving = 0;
+            k->a.ox = k->a.oy = 0;
+            k->a.hop = 0;
+        }
+        if (follower_active() && follower.a.moving) {
+            follower.a.moving = 0;
+            follower.a.ox = follower.a.oy = 0;
+            follower.a.hop = 0;
+        }
+        int npc = spot.npc;
+        spot.active = 0;
+        spot.cooldown_npc = npc;
+        spot.cooldown = 180;
+        if (NPCS[npc].trainer != NO_TRAINER) {
+            player.facing = DIR_BACK[a->facing];
+            script_warden(npc);
+        }
+        return 1;
+    }
     if (spot.phase == 0) {
+        if (follower_active() && follower.a.moving) actor_step(&follower.a, 2);
         if (spot.timer >= 40) spot.phase = 1;
         return 1;
     }
     if (spot.phase == 1) {
+        if (follower_active() && follower.a.moving) {
+            actor_step(&follower.a, 2);
+            return 1;
+        }
         if (a->moving) {
             actor_step(a, 2);
             KinActor *k = &npc_kin[spot.npc];
@@ -680,8 +724,46 @@ static int spot_update(void)
         }
         int dist = absi(a->x - player.x) + absi(a->y - player.y);
         if (dist > 1) {
-            int ox = a->x, oy = a->y, nl;
-            elev_enter(a->x, a->y, a->level, a->facing, &nl);
+            int nx = a->x + DIR_DX[a->facing], ny = a->y + DIR_DY[a->facing], nl;
+            int ek = elev_enter(a->x, a->y, a->level, a->facing, &nl);
+            if (ek == ELEV_BLOCK || !cell_walkable_lv(nx, ny, nl, ek == ELEV_TOP)) {
+                player.facing = DIR_BACK[a->facing];
+                spot.active = 0;
+                script_warden(spot.npc);
+                return 1;
+            }
+            if (follower_active() && follower.a.x == nx && follower.a.y == ny &&
+                follower.a.level == nl) {
+                u8 dirs[3];
+                if (a->facing == DIR_DOWN || a->facing == DIR_UP) {
+                    dirs[0] = DIR_LEFT;
+                    dirs[1] = DIR_RIGHT;
+                } else {
+                    dirs[0] = DIR_DOWN;
+                    dirs[1] = DIR_UP;
+                }
+                dirs[2] = a->facing;
+                int moved = 0;
+                for (int s = 0; s < 3; s++) {
+                    int sd = dirs[s];
+                    int fx = follower.a.x + DIR_DX[sd], fy = follower.a.y + DIR_DY[sd], fl;
+                    int fek = elev_enter(follower.a.x, follower.a.y, follower.a.level, sd, &fl);
+                    if (fek != ELEV_BLOCK && cell_walkable_lv(fx, fy, fl, fek == ELEV_TOP) &&
+                        !(fx == player.x && fy == player.y) && !(fx == a->x && fy == a->y)) {
+                        actor_start_move(&follower.a, sd);
+                        follower.a.level = (u8)fl;
+                        actor_step(&follower.a, 2);
+                        moved = 1;
+                        break;
+                    }
+                }
+                if (moved) return 1;
+                player.facing = DIR_BACK[a->facing];
+                spot.active = 0;
+                script_warden(spot.npc);
+                return 1;
+            }
+            int ox = a->x, oy = a->y;
             actor_start_move(a, a->facing);
             a->level = (u8)nl;
             if (npc_kin[spot.npc].shown) kin_follow(&npc_kin[spot.npc], ox, oy, 0);
@@ -829,15 +911,19 @@ static void follower_talk(void)
     if (m->bond >= 220) {
         str_put(msg, " leans against you and glows warmly. It trusts you completely.");
         field_emote(-1, EMOTE_HAPPY, 50);
+        sfx_play_cry(m->species, CRY_HAPPY);
     } else if (m->bond >= 150) {
         str_put(msg, " hums happily. It likes walking with you.");
         field_emote(-1, EMOTE_NOTE, 50);
+        sfx_play_cry(m->species, CRY_HAPPY);
     } else if (m->hp * 3 < m->max_hp) {
         str_put(msg, " looks tired. A rest by a hearth would do it good.");
         field_emote(-1, EMOTE_DOTS, 50);
+        sfx_play_cry(m->species, CRY_FAINT);
     } else {
         str_put(msg, " sniffs the air curiously, keeping close to you.");
         field_emote(-1, EMOTE_NOTE, 50);
+        sfx_play_cry(m->species, CRY_NORMAL);
     }
     dlg_say(msg);
 }
@@ -904,20 +990,21 @@ static int examine_cell(int x, int y)
                 : "A show about DRAKORA. The presenter says it's only a legend. The picture flickers with static.");
         return 1;
     case DK_STOVE: dlg_say("Something smells wonderful in the oven. Honey buns?"); return 1;
-    case DK_LAB_MACHINE: dlg_say("A resonance scope. Its needles twitch every time a kin walks past."); return 1;
-    case DK_HEAL_MACHINE: dlg_say("The hearth resonator. Warm light pulses slowly through its heartglass."); return 1;
+    case DK_LAB_MACHINE: sfx_play(SFX_TUNE_LOCK); dlg_say("A resonance scope. Its needles twitch every time a kin walks past."); return 1;
+    case DK_HEAL_MACHINE: sfx_play(SFX_HEAL_CHIME); dlg_say("The hearth resonator. Warm light pulses slowly through its heartglass."); return 1;
     case DK_SHOP_SHELF: dlg_say("Shelves of lanterns, glowing tonics and tuning forks."); return 1;
     case DK_BOOKSHELF_SMALL:
         lore_reveal(book_source(), "Well-thumbed field guides and a book of old warden songs.");
         return 1;
     case DK_FIREPLACE:
+        sfx_play(SFX_CRACKLE);
         dlg_say("A crackling fire. A hearth pumps every kernel near it, so kin love to nap in front of one.");
         return 1;
     case DK_BRICK_OVEN: dlg_say("The brick oven roars. Loaves need steady heat, and a sleepy BLAZE kin is very steady."); return 1;
     case DK_LANTERN_RACK:
         dlg_say("Rows of resting lanterns. Each heartglass cavity holds a kin's kernel, glowing softly while it sleeps.");
         return 1;
-    case DK_PIANO: dlg_say("You press a key. Somewhere nearby, a kin hums the same note, perfectly in tune."); return 1;
+    case DK_PIANO: sfx_play_tone(SN_G5, 14, 9, 2, 0); dlg_say("You press a key. Somewhere nearby, a kin hums the same note, perfectly in tune."); return 1;
     case DK_BREAD_DISPLAY: dlg_say("Honey buns, sunseed loaves and glow-bee tarts. The whole room smells golden."); return 1;
     case DK_TELESCOPE:
     case DK_TELESCOPE_IN:
@@ -932,8 +1019,9 @@ static int examine_cell(int x, int y)
     case DK_DISPLAY_CASE:
         dlg_say("Four shards behind glass: BLOOM, SPARK, DUSK and FROST. Each is a seed crystal of one symmetry.");
         return 1;
-    case DK_AQUARIUM: dlg_say("Little fish dart between the weeds. A bubble rises and pops with a tiny rainbow."); return 1;
+    case DK_AQUARIUM: sfx_play(SFX_BUBBLE); dlg_say("Little fish dart between the weeds. A bubble rises and pops with a tiny rainbow."); return 1;
     case DK_TELEGRAPH:
+        sfx_play(SFX_TYPE_KEY);
         dlg_say("A telegraph key. Twin crystals can't send a kin any faster than this wire can send the message.");
         return 1;
     case DK_CHALKBOARD:
@@ -946,7 +1034,7 @@ static int examine_cell(int x, int y)
         dlg_say(cur_map == MAP_HOME ? "Today is circled three times: \"KINDLING DAY!\""
                                     : "A calendar. Market day, bout night, market day, rest day...");
         return 1;
-    case DK_GRANDFATHER_CLOCK: dlg_say("Tick... tock... The pendulum swings as steadily as a kin's heartbeat."); return 1;
+    case DK_GRANDFATHER_CLOCK: sfx_play(SFX_SWITCH); dlg_say("Tick... tock... The pendulum swings as steadily as a kin's heartbeat."); return 1;
     case DK_KIN_PLUSH: dlg_say("A plush FLARIX. Its ember tail is stitched from orange felt."); return 1;
     case DK_GLOBE: dlg_say("A globe of the world. The Vale is a tiny green smudge near the middle."); return 1;
     case DK_MIRROR: dlg_say("You look ready for anything. Your kin would agree."); return 1;
@@ -964,7 +1052,7 @@ static int examine_cell(int x, int y)
         return 1;
     case DK_SHRINE: dlg_say("A tiny shrine to the first wardens. Someone left a honey drop as an offering."); return 1;
     case DK_KIN_STATUE: dlg_say("A statue of the first warden's kin. Its stone eyes seem to follow you."); return 1;
-    case DK_BEEHIVE: dlg_say("Glow-bees buzz in and out. Their honey glows faintly in the dark."); return 1;
+    case DK_BEEHIVE: sfx_play(SFX_BUZZ); dlg_say("Glow-bees buzz in and out. Their honey glows faintly in the dark."); return 1;
     case DK_RAIN_GAUGE:
         dlg_say(flag(FLAG_STORM_CALMED) ? "The rain gauge holds a gentle inch of water."
                                                 : "The rain gauge is overflowing. Again.");
@@ -975,11 +1063,12 @@ static int examine_cell(int x, int y)
         return 1;
     case DK_SCARECROW: dlg_say("The scarecrow wears an old warden's sash. The birds don't seem impressed."); return 1;
     case DK_STANDING_STONE:
+        sfx_play(SFX_CHIME_RUNE);
         dlg_say("An old standing stone. It hums faintly, and the side facing the Rise is warm.");
         return 1;
-    case DK_CRYSTAL_CLUSTER: dlg_say("Raw crystal, pulsing with trapped light. It's far too big to carry."); return 1;
-    case DK_BERRY_BUSH: dlg_say("Ripe berries! You eat a few. Your kin eats the rest."); return 1;
-    case DK_CAMPFIRE: dlg_say("The campfire crackles. Somebody's kettle is just starting to whistle."); return 1;
+    case DK_CRYSTAL_CLUSTER: sfx_play(SFX_CHIME_RUNE); dlg_say("Raw crystal, pulsing with trapped light. It's far too big to carry."); return 1;
+    case DK_BERRY_BUSH: sfx_play(SFX_HARVEST); dlg_say("Ripe berries! You eat a few. Your kin eats the rest."); return 1;
+    case DK_CAMPFIRE: sfx_play(SFX_CRACKLE); dlg_say("The campfire crackles. Somebody's kettle is just starting to whistle."); return 1;
     case DK_ROWBOAT: dlg_say("A little rowboat, tied to the dock. The oars are missing."); return 1;
     case DK_MARKET_STALL: dlg_say("Fresh sunseed, honey drops and crates of crisp red apples."); return 1;
     case DK_LANTERN_POST:
@@ -1026,13 +1115,15 @@ static int field_try_interact(void)
         return 1;
     }
     int n = map_elevated ? npc_at_lv(fx, fy, nl) : npc_at(fx, fy);
-    if (n < 0 && (cell_attr(fx, fy) & A_COUNTER))
-        n = npc_at(fx + DIR_DX[player.facing], fy + DIR_DY[player.facing]);
+    if (n < 0 && (cell_attr(fx, fy) & A_COUNTER)) {
+        int cx = fx + DIR_DX[player.facing], cy = fy + DIR_DY[player.facing];
+        n = map_elevated ? npc_at_lv(cx, cy, nl) : npc_at(cx, cy);
+    }
     if (n >= 0) {
         script_run(n);
         return 1;
     }
-    int k = npc_kin_at(fx, fy);
+    int k = npc_kin_at_lv(fx, fy, nl);
     if (k >= 0) {
         char msg[96];
         str_copy(msg, NPCS[k].name ? NPCS[k].name : "The warden");
@@ -1040,10 +1131,12 @@ static int field_try_interact(void)
         str_put(msg, SPECIES[NPCS[k].kin].name);
         str_put(msg, " looks at you curiously.");
         dex_seen[NPCS[k].kin] = 1;
+        sfx_play_cry(NPCS[k].kin, CRY_NORMAL);
         dlg_say(msg);
         return 1;
     }
-    if (follower_active() && fx == follower.a.x && fy == follower.a.y) {
+    if (follower_active() && fx == follower.a.x && fy == follower.a.y &&
+        follower.a.level == nl) {
         follower_talk();
         return 1;
     }
@@ -1059,6 +1152,7 @@ static int field_try_interact(void)
     saga_note_examine(cur_map, fx, fy);
     int s = sign_at(fx, fy);
     if (s >= 0) {
+        sfx_play(SFX_PAGE);
         dlg_say(SIGNS[s].text);
         return 1;
     }
@@ -1096,6 +1190,8 @@ static void edge_blocked(void)
 
 static void field_on_enter(void)
 {
+    spot.cooldown = 0;
+    spot.cooldown_npc = -1;
     if (cur_map == MAP_RISE) lore_story(LORE_STORMSTONE_RISE);
     if (cur_map == travel.last_hearth && opt.autosave && party_count) save_write();
     grim_on_enter();
@@ -1130,7 +1226,6 @@ static void save_prompt(void)
 /* Back to the overworld from menus, bouts or the growth scene. */
 static void field_return(void)
 {
-    int from_battle = game_mode == MODE_BATTLE;
     game_mode = MODE_FIELD;
     canvas_clear();
     set_brightness(0);
@@ -1138,8 +1233,6 @@ static void field_return(void)
     field_load_tileset();
     follower_sync();
     field_update_camera();
-    if (from_battle && battle.result == BR_LOSE)
-        dlg_say("Your kin all dozed off... You carried them back to the HEARTH HALL, where they soon woke up.");
     if (evo_count) evolve_start_next();
 }
 
@@ -1154,12 +1247,16 @@ static void storm_update(void)
         if (!warp.active) set_brightness(storm_flash > 6 ? 6 : storm_flash > 3 ? 2 : 0);
         return;
     }
-    if (rng_range(600) == 0) storm_flash = 10;
+    if (rng_range(600) == 0) {
+        storm_flash = 10;
+        sfx_play(SFX_THUNDER_DIST);
+    }
 }
 
 static void field_update(void)
 {
     if (emote.timer > 0) emote.timer--;
+    if (spot.cooldown > 0) spot.cooldown--;
     if (travel_rune_update()) return;   /* the RUNESTONE's spell freezes the field */
     if (dialog_active()) {
         dialog_update();
@@ -1171,7 +1268,7 @@ static void field_update(void)
     storm_update();
     if (script_cutscene_update()) return;
     if (key_hit(KEY_START) && !player.moving) {
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_MENU_OPEN);
         start_menu_open();
         return;
     }
@@ -1185,7 +1282,7 @@ static void field_update(void)
     }
     if (key_hit(KEY_SELECT) && !player.moving && registered_item_use()) return; /* the key item registered in the bag */
     if (key_hit(KEY_SELECT) && !player.moving) { /* shortcut: straight to the LOREBOOK */
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_PAGE);
         field_setup_bg();
         lorebook_open();
         return;
@@ -1209,6 +1306,7 @@ static void field_draw(void)
         if (choice.active && choice.count == 3 && choice.cursor != starter_preview) {
             starter_preview = choice.cursor;
             load_monster_gfx(0, STARTER_SPECIES[starter_preview], 0);
+            sfx_play_cry(STARTER_SPECIES[starter_preview], CRY_NORMAL);
         }
         spr_push(88, 16, OT_MON_A, SQ64, OBANK_MON_A, 0, 0);
     }
@@ -1229,6 +1327,9 @@ static void new_game(void)
     lore_reset();
     bag[ITEM_RUNESTONE] = 1;   /* always takes you home (travel.c) */
     follower.shown = 0;
+    spot.active = 0;
+    spot.cooldown = 0;
+    spot.cooldown_npc = -1;
     field_enter_map(MAP_HOME, 9, 3, DIR_DOWN);
 }
 

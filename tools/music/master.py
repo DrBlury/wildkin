@@ -35,7 +35,7 @@ CHOIR_L = pad(LOOP, voices=2, center=60)
 
 TIMP = "o2 [a16]16 | [a16]8 a4 a4 | L " + bass(LOOP, "half", low=38)
 
-song("MASTER", "Hall Master", tempo=5, chords=LOOP, level=0.95, channels=[
+song("MASTER", "Hall Master", tempo=5, chords=LOOP, level=0.88, channels=[
     ch("lead", "trumpet", MELODY, vol=100, gate=7, check=True),
     ch("horn", "horn", HORN, vol=58, gate=8),
     ch("bass", "synth_bass", bass(INTRO, "drive16", low=33) + " L " + bass(LOOP, "gallop", low=33),

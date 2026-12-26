@@ -77,20 +77,27 @@ def fx_skull(g):
 
 
 def fx_rivet(g):
-    """A glowing hot rivet: domed head and a short shank."""
+    """A glowing hot steel rivet bolt on a crisp diagonal: hex flange head + glowing threaded pin."""
     cv = g.Canvas(16, 16)
-    headm = {(x, y) for (x, y) in g.ellipse_mask(7.5, 8.0, 6.4, 4.2) if y <= 8}
-    _shade(g, cv, headm, 6.0, 8.0, 6.6, 4.4, (2, 3, 4, 5), (-0.2, 0.35, 0.78))
-    for x in range(1, 15):
-        if (x, 8) in headm:
-            cv.set(x, 8, 2)
-    for y in range(9, 15):
-        for x in range(6, 10):
-            cv.set(x, y, 7 if x == 9 else 9 if y >= 12 and x < 8 else 8)
-    for (x, y) in [(7, 14), (8, 14)]:
-        cv.set(x, y, 6)                              # white-hot tip
-    for (x, y) in [(3, 5), (4, 5), (5, 4)]:
-        cv.set(x, y, 6)
+    ang = math.pi / 4.0
+    # beveled steel bolt head & collar along diagonal
+    for y in range(16):
+        for x in range(16):
+            u, v = g.rot_uv(x + 0.5, y + 0.5, 7.5, 7.5, ang)
+            if -6.2 <= u <= -2.0 and abs(v) <= 4.4:
+                cv.set(x, y, 6 if u < -4.2 and v < -1.0 else 5 if v < 0 else 4 if v < 2.2 else 2)
+            elif -2.0 < u <= -0.6 and abs(v) <= 5.4:
+                cv.set(x, y, 5 if v < -1.0 else 3 if v < 2.5 else 2)  # flange collar
+            elif -0.6 < u <= 6.2 and abs(v) <= 2.1:
+                hot = u > 2.2
+                if hot:
+                    cv.set(x, y, 6 if u > 4.8 and abs(v) < 1.1 else 9 if v < 0.2 else 8)
+                else:
+                    cv.set(x, y, 4 if v < 0 else 3 if v < 1.2 else 2)
+    # thread notches on shaft
+    for (x, y) in [(9, 10), (10, 9), (11, 12), (12, 11)]:
+        if cv.get(x, y) is not None:
+            cv.set(x, y, 7)
     g.fx_outline(cv, 1)
     return cv
 
@@ -291,17 +298,21 @@ def fx_magnet(g):
 
 
 def fx_streak(g):
-    """A thin vertical streak of light (tiles vertically, like FX_BOLT)."""
+    """A sleek luminous cosmic rain streak with sparkling tail."""
     cv = g.Canvas(16, 16)
     for y in range(16):
-        for x in (7, 8):
-            cv.set(x, y, 6 if x == 7 else 5)
-        if y % 5 != 2:
-            cv.set(6, y, 4)
-            cv.set(9, y, 3)
-    for y in (3, 11):
-        cv.set(5, y, 9)
-        cv.set(10, y + 2, 9)
+        # bright head at bottom, tapered trailing ribbon above
+        t = y / 15.0
+        cv.set(7, y, 6 if t > 0.35 else 5)
+        cv.set(8, y, 6 if t > 0.55 else 5 if t > 0.2 else 4)
+        if t > 0.3:
+            cv.set(6, y, 4 if t < 0.7 else 5)
+            cv.set(9, y, 3 if t < 0.7 else 4)
+        if t > 0.65:
+            cv.set(5, y, 9 if y % 2 == 0 else 4)
+            cv.set(10, y, 8 if y % 2 == 1 else 3)
+    for (x, y) in [(4, 12), (11, 9), (5, 5), (10, 2)]:
+        cv.set(x, y, 9)
     return cv
 
 

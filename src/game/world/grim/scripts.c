@@ -455,12 +455,38 @@ static void grim_back_to_copperline(int ignored)
     field_begin_warp(MAP_COPPERLINE, 20, 34, DIR_UP);
 }
 
+static void audra_enter_answer(int c)
+{
+    if (c != 0) {
+        dlg_say("Keep your lantern steady when you step north.");
+        return;
+    }
+    dlg_say("Four crests. The quarantine opens to you. HOLLOW kin borrow bone and ash to build a body; keep your lantern lit.");
+    lore_reveal(LSRC_AUDRA, "HOLLOW kin bind their kernels to borrowed remains. Steady light calms the bind.");
+    dlg_call(grim_across_accord, 0);
+}
+
+static void audra_return_answer(int c)
+{
+    if (c != 0) {
+        if (!lore_reveal(LSRC_AUDRA, "HOLLOW kin bind their kernels to borrowed remains. Steady light calms the bind."))
+            dlg_say("The Accord gate stays open if you need COPPERLINE.");
+        return;
+    }
+    dlg_say("ACCORD PASS checked. Follow me back to COPPERLINE.");
+    dlg_call(grim_back_to_copperline, 0);
+}
+
 static void scr_audra(int npc)
 {
     (void)npc;
+    if (quest_is(QUEST_VALE_COURIER, 9)) {
+        quest_advance_to(QUEST_VALE_COURIER, 10);
+        dlg_say("AUDRA: A sealed letter for Maud. Please take it to the Waychapel.");
+        return;
+    }
     if (player.y < 6) {
-        dlg_say("ACCORD PASS checked. Follow me back to COPPERLINE.");
-        dlg_call(grim_back_to_copperline, 0);
+        dlg_ask("Return south to COPPERLINE?", YES_NO, 2, audra_return_answer);
         return;
     }
     if (!flag(FLAG_RIME_CREST)) {
@@ -471,9 +497,7 @@ static void scr_audra(int npc)
         dlg_say(msg);
         return;
     }
-    dlg_say("Four crests. The quarantine opens to you. HOLLOW kin borrow bone and ash to build a body; keep your lantern lit.");
-    lore_reveal(LSRC_AUDRA, "HOLLOW kin bind their kernels to borrowed remains. Steady light calms the bind.");
-    dlg_call(grim_across_accord, 0);
+    dlg_ask("Cross north into HOLLOW DOWNS?", YES_NO, 2, audra_enter_answer);
 }
 
 static const u8 ACCORD_STOCK[] = { ITEM_BIG_TONIC, ITEM_HUSH_BELL, ITEM_BONE_LANTERN };
@@ -490,6 +514,11 @@ static void scr_accord_shop(int npc)
 static void scr_maud(int npc)
 {
     (void)npc;
+    if (quest_is(QUEST_VALE_COURIER, 10)) {
+        quest_advance_to(QUEST_VALE_COURIER, 11);
+        dlg_say("MAUD: The pilgrim at Mistfen's rest house knows this name. Find him.");
+        return;
+    }
     if (!quest_get(QUEST_BARROW_CANDLES)) {
         quest_set(QUEST_BARROW_CANDLES, 1);
         dlg_say("The Kinship vows ask us to remember the lost. Light both barrow candles and the cairn on the downs.");

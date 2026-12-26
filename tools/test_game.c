@@ -74,7 +74,7 @@ static void fresh_game(void)
 
 static void test_data(void)
 {
-    CHECK(MOVE_COUNT == 130, "there are exactly 130 learnable moves (docs/EXPANSION.md 5)");
+    CHECK(MOVE_COUNT == 260, "there are exactly 260 learnable moves (130 original + 130 new)");
     CHECK(SP_COUNT == 174, "there are 174 species (docs/EXPANSION.md 4)");
     CHECK(ITEM_COUNT >= 100, "there are at least 100 different items");
     CHECK(TYPE_COUNT == 18, "there are 18 types");
@@ -226,7 +226,7 @@ static void test_monsters(void)
     CHECK(count == 4 && ember && pp, "wild creatures know their four latest moves with full PP");
 
     Monster l7 = monster_make(SP_FLARIX, 6);
-    u8 got[4];
+    u16 got[4];
     CHECK(learnset_at(SP_FLARIX, 7, got) == 1 && got[0] == M_CINDER_FLICK, "FLARIX learns EMBER at Lv7");
     l7.xp = xp_for_level(7);
     monster_level_up(&l7);
@@ -587,6 +587,30 @@ static void test_save(void)
           bag[ITEM_LANTERN] == 6 && dex_caught[SP_GOLEMIT] && (flag(FLAG_STARTER)) &&
           party[0].hp == party[0].max_hp / 2,
           "old saves migrate: team, HP ratio, bag and catalogue carry over");
+
+    /* u16 move IDs >= 130 survive v8 save/load across party and Shelf */
+    fresh_game();
+    Monster hi = monster_make(SP_DRAKORA, 50);
+    monster_replace_move(&hi, 0, M_STAR_WISH);      /* 259, highest move ID */
+    monster_replace_move(&hi, 1, M_DRAGON_SURGE);
+    monster_replace_move(&hi, 2, M_CATACLYSM);
+    hi.moves[3] = MOVE_NONE;
+    hi.pp[3] = 0;
+    give_monster(&hi);
+    Monster hi_box = monster_make(SP_FLARIX, 30);
+    monster_replace_move(&hi_box, 0, M_SOLAR_CROWN); /* 258 */
+    hi_box.moves[1] = MOVE_NONE;
+    hi_box.moves[2] = MOVE_NONE;
+    hi_box.moves[3] = MOVE_NONE;
+    storage_add(&hi_box);
+    memset(sram, 0xFF, sizeof(sram));
+    CHECK(save_write_to(sram), "v8 save with u16 move IDs (>255) writes cleanly");
+    fresh_game();
+    CHECK(save_load_from(sram) == SAVE_VERSION &&
+          party[0].moves[0] == M_STAR_WISH && party[0].moves[1] == M_DRAGON_SURGE &&
+          party[0].moves[2] == M_CATACLYSM && party[0].moves[3] == MOVE_NONE &&
+          storage[0].moves[0] == M_SOLAR_CROWN && storage[0].moves[1] == MOVE_NONE,
+          "v8 save preserves u16 move IDs (>255) and MOVE_NONE in party and Shelf");
 }
 
 /* ---------------- traits, effects, bond, XP, wardens, story bouts ---------------- */
@@ -1098,6 +1122,37 @@ static void test_wardens_and_story(void)
     battle.cursor = 0;
     tap(KEY_A);
     CHECK(battle.state == BST_MOVES && battle.move_cursor == 2, "FIGHT opens on the last move you chose");
+
+    /* AUD-19: every fixed trainer kin at or above EVO_LEVEL is already evolved,
+     * and Sorrel's dynamic starter evolves at Harbour (Lv24) and Finale (Lv46). */
+    int evo_fidelity_ok = 1;
+    for (int t = 1; t < TRAINER_ID_COUNT; t++) {
+        for (int k = 0; k < TRAINERS[t].count; k++) {
+            if (t >= TR_SORREL_MAPLE && t <= TR_SORREL_FINALE && k == 0) continue;
+            int sp = TRAINERS[t].species[k], lv = TRAINERS[t].level[k];
+            if (SPECIES[sp].evo_kind == EVO_LEVEL && lv >= SPECIES[sp].evo_param) {
+                evo_fidelity_ok = 0;
+                printf("  unevolved trainer kin: tr=%d slot=%d sp=%s lv=%d (evo=%d)\n",
+                       t, k, SPECIES[sp].name, lv, SPECIES[sp].evo_param);
+            }
+        }
+    }
+    CHECK(evo_fidelity_ok, "all fixed trainer kin at or above EVO_LEVEL are evolved");
+
+    fresh_game();
+    flag_set(FLAG_SORREL_STARTER_FIRE); /* Sorrel chose AQUAPO */
+    cur_map = MAP_PORT_BRINE;
+    story_start_bout(TR_SORREL_HARBOUR, FLAG_SORREL_HARBOUR);
+    CHECK(game_mode == MODE_BATTLE && battle.team[0].species == SP_AXOLURK &&
+          battle.team[0].level == 24, "Sorrel's starter evolves to stage 2 at Harbour (Lv24)");
+    battle_end_hook = 0;
+    fresh_game();
+    flag_set(FLAG_SORREL_STARTER_FIRE);
+    cur_map = MAP_OSSUARY_1;
+    story_start_bout(TR_SORREL_FINALE, FLAG_SORREL_FINALE);
+    CHECK(game_mode == MODE_BATTLE && battle.team[0].species == SP_TIDALOTL &&
+          battle.team[0].level == 46, "Sorrel's starter evolves to stage 3 at Finale (Lv46)");
+    battle_end_hook = 0;
 }
 
 static void test_animations_and_sound(void)
@@ -1194,6 +1249,9 @@ static int sim_battle(int a, int b, int level)
     battle.ally = 0;
     for (int s = 0; s < 2; s++) {
         battle.flinch[s] = 0;
+        battle.guard[s] = 0;
+        battle.guard_streak[s] = 0;
+        battle.hit_this_turn[s] = 0;
         for (int i = 0; i < STAT_COUNT; i++) battle.stages[s][i] = 0;
     }
     battle.ev_count = 0;

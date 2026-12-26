@@ -144,6 +144,7 @@ static void test_maps(void)
     flag_set(FLAG_LANTERN_CREST);
     flag_set(FLAG_OSSUREX_ANSWERED);
     flag_set(FLAG_MINE_LIGHT_CACHE);
+    flag_set(FLAG_PROJECT_MARKET);
 
     /* links are two-way and land on walkable cells */
     int links_ok = 1;

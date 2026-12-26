@@ -22,18 +22,53 @@
  * Nothing else here touches the save unless you save from the START menu.
  */
 
-enum { DBG_MENU, DBG_VIEWS, DBG_KIN, DBG_WARP, DBG_KEEPER };
+enum { DBG_MENU, DBG_VIEWS, DBG_KIN, DBG_WARP, DBG_KEEPER, DBG_EVENTS, DBG_ACT };
 #define VIEW_PEN_ROWS 6   /* tools/gen_field_gfx.py VIEW_PEN_H */
 
 static struct {
     int state, cursor, scroll, sp, lustrous, parade, frame, keeper, vary;
     int admin_note;   /* 0 none, 1 saved, 2 not saved (no save yet), 3 the write failed */
+    int qa_dirty;     /* non-zero when EVENTS or ACT modified in-memory state */
+    char note[44];
 } dbg;
 
-enum { DBGI_VIEWS, DBGI_KIN, DBGI_PORTRAITS, DBGI_WARP, DBGI_ADMIN, DBGI_BACK };
-static const char *const DBG_ITEMS[] = { "ASSET VIEWER", "KIN VIEWER", "PORTRAITS", "WARP TO MAP", "ADMIN MODE", "BACK" };
-#define DBG_ITEM_COUNT 5
+enum { DBGI_VIEWS, DBGI_KIN, DBGI_PORTRAITS, DBGI_WARP, DBGI_EVENTS, DBGI_ACT, DBGI_ADMIN, DBGI_BACK, DBG_ITEM_COUNT };
+static const char *const DBG_ITEMS[DBG_ITEM_COUNT] = {
+    "ASSET VIEWER", "KIN VIEWER", "PORTRAITS", "WARP TO MAP", "EVENTS", "ACT", "ADMIN MODE", "BACK",
+};
 #define DBG_ROWS 8
+#define DBG_MENU_ROWS 7
+
+enum {
+    DBGE_REGION, DBGE_FRONT, DBGE_HAPPENING, DBGE_OUTBREAK, DBGE_CARAVAN, DBGE_TIME, DBGE_REROLL, DBGE_BACK,
+    DBGE_COUNT
+};
+static const char *const DBG_EVENT_LABELS[DBGE_COUNT] = {
+    "FRONT REGION", "WEATHER FRONT", "HAPPENING", "OUTBREAK", "CARAVAN", "TIME", "REROLL DAY", "BACK",
+};
+static const char *const DBG_EVENT_REGIONS[ER_COUNT] = {
+    "MAPLE", "LUMEN", "HERON FEN", "RAILHEAD", "FROSTPINE", "ASHEN", "MISTFEN",
+};
+static const char *const DBG_WEATHER_NAMES[WX_COUNT] = {
+    "CLEAR", "RAIN", "STORM", "FOG", "SNOW", "ASH", "HEAT", "AURORA",
+};
+static const u8 DBG_HAPPENINGS[] = {
+    EV_NONE, EV_LOST_KIN, EV_SURGE, EV_METEOR, EV_NIGHT_MARKET, EV_FISH_MARKET, EV_WASHOUT, EV_TOURNEY, EV_TALES,
+};
+static const char *const DBG_HAPPENING_NAMES[] = {
+    "NONE", "LOST KIN", "SURGE", "METEOR", "NIGHT MKT", "FISH MKT", "WASHOUT", "TOURNEY", "TALES",
+};
+#define DBG_HAPPENING_COUNT ((int)(sizeof(DBG_HAPPENINGS) / sizeof(DBG_HAPPENINGS[0])))
+
+enum {
+    DBGA_ACT1, DBGA_ACT2, DBGA_ACT3, DBGA_ACT4, DBGA_ACT5,
+    DBGA_ACT6, DBGA_ACT7, DBGA_ACT8, DBGA_POST, DBGA_BACK, DBGA_COUNT
+};
+static const char *const DBG_ACT_LABELS[DBGA_COUNT] = {
+    "ACT 1: THE STORM", "ACT 2: EAST / LUMEN", "ACT 3: THE COAST", "ACT 4: FAR REACHES",
+    "ACT 5: THE NORTH", "ACT 6: ASHEN MARCH", "ACT 7: MISTFEN", "ACT 8: OSSUARY",
+    "POSTGAME: HEALED", "BACK",
+};
 
 static int dbg_view_first(void)
 {
@@ -49,42 +84,134 @@ static int dbg_view_count(void)
     return n;
 }
 
-static void dbg_list_draw(const char *title, int count, const char *(*label)(int))
+static void dbg_list_draw_rows(const char *title, int count, int rows, const char *(*label)(int))
 {
     screen_begin(0);
     canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
     text_draw_col(16, 8, title, INK_BLUE, INK_BLUE_SH);
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
-    for (int r = 0; r < DBG_ROWS && dbg.scroll + r < count; r++) {
+    for (int r = 0; r < rows && dbg.scroll + r < count; r++) {
         int i = dbg.scroll + r;
         if (i == dbg.cursor) text_draw(14, 30 + r * 14, "{");
         text_draw(24, 30 + r * 14, label(i));
     }
+    if (dbg.scroll > 0) text_draw_col(224, 22, "^", INK_BLUE, INK_BLUE_SH);
+    if (dbg.scroll + rows < count) text_draw_col(224, 126, "}", INK_BLUE, INK_BLUE_SH);
+}
+
+static void dbg_list_draw(const char *title, int count, const char *(*label)(int))
+{
+    dbg_list_draw_rows(title, count, DBG_ROWS, label);
 }
 
 static const char *dbg_menu_label(int i) { return DBG_ITEMS[i]; }
 static const char *dbg_view_label(int i) { return MAPS[dbg_view_first() + i].name; }
 static const char *dbg_warp_label(int i) { return MAPS[i].name; }
+static const char *dbg_act_label(int i) { return DBG_ACT_LABELS[i]; }
+
+static int dbg_happening_index(void)
+{
+    for (int i = 0; i < DBG_HAPPENING_COUNT; i++)
+        if (DBG_HAPPENINGS[i] == events.active[2]) return i;
+    return 0;
+}
+
+static void dbg_events_ensure_day(void)
+{
+    if (events.rolled_day != gtime.day) events_new_day_impl();
+}
+
+static const char *dbg_event_value(int row)
+{
+    switch (row) {
+    case DBGE_REGION: return DBG_EVENT_REGIONS[events.front_region % ER_COUNT];
+    case DBGE_FRONT: return DBG_WEATHER_NAMES[events.front_kind % WX_COUNT];
+    case DBGE_HAPPENING: return DBG_HAPPENING_NAMES[dbg_happening_index()];
+    case DBGE_OUTBREAK:
+        return events.active[0] == EV_OUTBREAK && events.arg[0] < OUTBREAK_COUNT
+                   ? OUTBREAKS[events.arg[0]].name
+                   : "OFF";
+    case DBGE_CARAVAN: return CARAVAN_ROUTE[events.caravan_map % CARAVAN_COUNT].name;
+    case DBGE_TIME: return time_is_night() ? "NIGHT 21:00" : "DAY 12:00";
+    case DBGE_REROLL: return "A: REROLL";
+    default: return "";
+    }
+}
+
+static void dbg_events_redraw(void)
+{
+    char hdr[16];
+    dbg_events_ensure_day();
+    screen_begin(0);
+    canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
+    text_draw_col(16, 8, "EVENTS", INK_BLUE, INK_BLUE_SH);
+    str_copy(hdr, "ACT ");
+    str_put_int(hdr, events_act());
+    text_draw_right(228, 8, hdr);
+
+    canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
+    for (int r = 0; r < DBG_MENU_ROWS && dbg.scroll + r < DBGE_COUNT; r++) {
+        int i = dbg.scroll + r, y = 30 + r * 14;
+        if (i == dbg.cursor) text_draw(12, y, "{");
+        text_draw(22, y, DBG_EVENT_LABELS[i]);
+        const char *val = dbg_event_value(i);
+        if (i <= DBGE_TIME) {
+            text_draw_col(110, y, "<", INK_BLUE, INK_BLUE_SH);
+            int w = text_width(val);
+            if (w <= 102) text_draw_center(166, y, val);
+            else text_draw_fit(118, y, val, 98);
+            text_draw_col(220, y, ">", INK_BLUE, INK_BLUE_SH);
+        } else if (val[0]) {
+            text_draw_col(152, y, val, INK_SHADOW, INK_SHADOW);
+        }
+    }
+    if (dbg.scroll > 0) text_draw_col(224, 22, "^", INK_BLUE, INK_BLUE_SH);
+    if (dbg.scroll + DBG_MENU_ROWS < DBGE_COUNT) text_draw_col(224, 126, "}", INK_BLUE, INK_BLUE_SH);
+    text_draw_col(16, 134, dbg.note[0] ? dbg.note : "LEFT/RIGHT: edit   B: back", INK_BLUE, INK_BLUE_SH);
+}
+
+static void dbg_act_redraw(void)
+{
+    char hdr[16];
+    int cur = story_act();
+    dbg_list_draw_rows("ACT FLAGS", DBGA_COUNT, DBG_MENU_ROWS, dbg_act_label);
+    if (cur <= 8) {
+        str_copy(hdr, "NOW: ACT ");
+        str_put_int(hdr, cur);
+    } else {
+        str_copy(hdr, "NOW: POSTGAME");
+    }
+    text_draw_right(228, 8, hdr);
+    int ar = (cur - 1) - dbg.scroll;
+    if (ar >= 0 && ar < DBG_MENU_ROWS)
+        text_draw_col(180, 30 + ar * 14, "ACTIVE", INK_GREEN, INK_GREEN_SH);
+    text_draw_col(16, 134, dbg.note[0] ? dbg.note : "A: set act flags   B: back", INK_BLUE, INK_BLUE_SH);
+}
 
 static void dbg_redraw(void)
 {
     switch (dbg.state) {
     case DBG_MENU: {
-        dbg_list_draw("DEBUG", DBG_ITEM_COUNT, dbg_menu_label);
-        int y = 30 + DBGI_ADMIN * 14;
-        if (opt.admin) text_draw_col(112, y, "ON", INK_GREEN, INK_GREEN_SH);
-        else text_draw_col(112, y, "OFF", INK_SHADOW, INK_SHADOW);
+        dbg_list_draw_rows("DEBUG", DBG_ITEM_COUNT, DBG_MENU_ROWS, dbg_menu_label);
+        int ar = DBGI_ADMIN - dbg.scroll;
+        if (ar >= 0 && ar < DBG_MENU_ROWS) {
+            int y = 30 + ar * 14;
+            if (opt.admin) text_draw_col(112, y, "ON", INK_GREEN, INK_GREEN_SH);
+            else text_draw_col(112, y, "OFF", INK_SHADOW, INK_SHADOW);
+        }
         static const char *const NOTE[4] = {
             "A: ADMIN in the START menu",
             "Saved to the cartridge.",
             "Kept for the new game's save.",
             "Could not write the save!",
         };
-        text_draw_col(24, 128, NOTE[dbg.admin_note & 3], INK_BLUE, INK_BLUE_SH);
+        text_draw_col(24, 134, NOTE[dbg.admin_note & 3], INK_BLUE, INK_BLUE_SH);
         break;
     }
     case DBG_VIEWS: dbg_list_draw("ASSET VIEWER", dbg_view_count(), dbg_view_label); break;
     case DBG_WARP: dbg_list_draw("WARP TO MAP", MAP_COUNT, dbg_warp_label); break;
+    case DBG_EVENTS: dbg_events_redraw(); break;
+    case DBG_ACT: dbg_act_redraw(); break;
     default: break;
     }
 }
@@ -99,8 +226,17 @@ static void debug_open(void)
     dbg.state = DBG_MENU;
     dbg.cursor = dbg.scroll = 0;
     dbg.admin_note = 0;
+    dbg.qa_dirty = 0;
+    dbg.note[0] = 0;
     ext_open(debug_update, debug_draw, 0);
     dbg_redraw();
+}
+
+static void dbg_leave_to_title(void)
+{
+    int has_save = dbg.qa_dirty ? title.has_save : (save_load() != 0);
+    canvas_clear();
+    title_open(has_save);
 }
 
 /* The walkable cell nearest the middle of a map (for warping in). */
@@ -139,19 +275,184 @@ static void dbg_enter_map(int map)
     field_enter_map(map, x, y, DIR_DOWN);
 }
 
-static void dbg_list_input(int count)
+static void dbg_list_input(int count, int rows)
 {
     int old = dbg.cursor;
     if (key_rep(KEY_UP) && dbg.cursor > 0) dbg.cursor--;
     if (key_rep(KEY_DOWN) && dbg.cursor < count - 1) dbg.cursor++;
-    if (key_rep(KEY_L)) dbg.cursor = clampi(dbg.cursor - DBG_ROWS, 0, count - 1);
-    if (key_rep(KEY_R)) dbg.cursor = clampi(dbg.cursor + DBG_ROWS, 0, count - 1);
+    if (key_rep(KEY_L)) dbg.cursor = clampi(dbg.cursor - rows, 0, count - 1);
+    if (key_rep(KEY_R)) dbg.cursor = clampi(dbg.cursor + rows, 0, count - 1);
     if (dbg.cursor < dbg.scroll) dbg.scroll = dbg.cursor;
-    if (dbg.cursor >= dbg.scroll + DBG_ROWS) dbg.scroll = dbg.cursor - DBG_ROWS + 1;
+    if (dbg.cursor >= dbg.scroll + rows) dbg.scroll = dbg.cursor - rows + 1;
     if (old != dbg.cursor) {
         sfx_play(SFX_CURSOR);
         dbg_redraw();
     }
+}
+
+static void dbg_return_menu(int item)
+{
+    dbg.state = DBG_MENU;
+    dbg.cursor = item;
+    dbg.scroll = 0;
+    if (dbg.cursor >= DBG_MENU_ROWS) dbg.scroll = dbg.cursor - DBG_MENU_ROWS + 1;
+    dbg.note[0] = 0;
+    dbg_redraw();
+}
+
+static void dbg_set_flag(int id, int on)
+{
+    if (on) flag_set(id);
+    else flag_clear(id);
+}
+
+static void dbg_set_act(int act)
+{
+    flag_set(FLAG_STARTER);
+    flag_set(FLAG_INTRO);
+    flag_set(FLAG_NOTE);
+    flag_set(FLAG_STORM_TOLD);
+    dbg_set_flag(FLAG_STORM_CALMED, act >= 2);
+    dbg_set_flag(FLAG_VOLT_CREST, act >= 3);
+    dbg_set_flag(FLAG_FEN_RIVETS, act >= 3);
+    dbg_set_flag(FLAG_TIDE_CREST, act >= 4);
+    dbg_set_flag(FLAG_CREST_ANVIL, act >= 5);
+    dbg_set_flag(FLAG_RIME_CREST, act >= 6);
+    dbg_set_flag(FLAG_LANTERN_CREST, act >= 7);
+    dbg_set_flag(FLAG_CREST_DREAM, act >= 8);
+    dbg_set_flag(FLAG_OSSUREX_ANSWERED, act >= 9);
+    if (events.rolled_day == gtime.day && CARAVAN_ROUTE[events.caravan_map].min_act > events_act()) {
+        events.caravan_map = act < 2 ? 7 : 0;
+        if (CARAVAN_ROUTE[events.caravan_map].min_act > events_act()) {
+            for (int i = 0; i < CARAVAN_COUNT; i++)
+                if (CARAVAN_ROUTE[i].min_act <= events_act()) {
+                    events.caravan_map = (u8)i;
+                    break;
+                }
+        }
+        events.active[1] = EV_CARAVAN;
+        events.arg[1] = events.caravan_map;
+        caravan_arrival.active = 0;
+    }
+    dbg.qa_dirty = 1;
+    if (act <= 8) {
+        str_copy(dbg.note, "Act ");
+        str_put_int(dbg.note, act);
+        str_put(dbg.note, " milestone flags set.");
+    } else {
+        str_copy(dbg.note, "Postgame milestone flags set.");
+    }
+}
+
+static void dbg_events_step(int row, int delta)
+{
+    dbg_events_ensure_day();
+    switch (row) {
+    case DBGE_REGION:
+        events.front_region = (u8)((events.front_region + ER_COUNT + delta) % ER_COUNT);
+        str_copy(dbg.note, "Forced front region.");
+        break;
+    case DBGE_FRONT:
+        events.front_kind = (u8)((events.front_kind + WX_COUNT + delta) % WX_COUNT);
+        events.front_days = events.front_kind == WX_CLEAR ? 0 : 1;
+        str_copy(dbg.note, "Forced weather front.");
+        break;
+    case DBGE_HAPPENING: {
+        int next = (dbg_happening_index() + DBG_HAPPENING_COUNT + delta) % DBG_HAPPENING_COUNT;
+        events.active[2] = DBG_HAPPENINGS[next];
+        if (events.active[2] == EV_LOST_KIN) events.arg[3] = 0;
+        if (events.active[2] == EV_TOURNEY) events.tourney_wins = 0;
+        str_copy(dbg.note, "Updated daily happening.");
+        break;
+    }
+    case DBGE_OUTBREAK: {
+        int cur = events.active[0] == EV_OUTBREAK && events.arg[0] < OUTBREAK_COUNT ? events.arg[0] + 1 : 0;
+        int next = (cur + OUTBREAK_COUNT + 1 + delta) % (OUTBREAK_COUNT + 1);
+        if (next == 0) {
+            events.active[0] = EV_NONE;
+            events.arg[0] = 0;
+        } else {
+            events.active[0] = EV_OUTBREAK;
+            events.arg[0] = (u8)(next - 1);
+        }
+        str_copy(dbg.note, "Updated outbreak.");
+        break;
+    }
+    case DBGE_CARAVAN:
+        for (int i = 1; i <= CARAVAN_COUNT; i++) {
+            int next = (events.caravan_map + CARAVAN_COUNT + delta * i) % CARAVAN_COUNT;
+            if (CARAVAN_ROUTE[next].min_act <= events_act()) {
+                events.caravan_map = (u8)next;
+                events.active[1] = EV_CARAVAN;
+                events.arg[1] = events.caravan_map;
+                caravan_arrival.active = 0;
+                break;
+            }
+        }
+        str_copy(dbg.note, "Moved caravan stop.");
+        break;
+    case DBGE_TIME:
+        gtime.minute = time_is_night() ? 12 * 60 : 21 * 60;
+        gtime.frames = 0;
+        tint_applied = -1;
+        str_copy(dbg.note, time_is_night() ? "Clock set to 21:00." : "Clock set to 12:00.");
+        break;
+    default:
+        return;
+    }
+    dbg.qa_dirty = 1;
+}
+
+static void dbg_events_input(void)
+{
+    dbg_list_input(DBGE_COUNT, DBG_MENU_ROWS);
+    if (key_hit(KEY_B)) {
+        sfx_play(SFX_CANCEL);
+        dbg_return_menu(DBGI_EVENTS);
+        return;
+    }
+    int delta = key_rep(KEY_RIGHT) ? 1 : key_rep(KEY_LEFT) ? -1 : 0;
+    if (delta && dbg.cursor <= DBGE_TIME) {
+        dbg_events_step(dbg.cursor, delta);
+        sfx_play(SFX_CURSOR);
+        dbg_events_redraw();
+        return;
+    }
+    if (!key_hit(KEY_A)) return;
+    if (dbg.cursor == DBGE_BACK) {
+        sfx_play(SFX_CANCEL);
+        dbg_return_menu(DBGI_EVENTS);
+    } else if (dbg.cursor == DBGE_REROLL) {
+        events.rolled_day = 0;
+        events_new_day_impl();
+        dbg.qa_dirty = 1;
+        str_copy(dbg.note, "Rerolled today's events.");
+        sfx_play(SFX_CONFIRM);
+        dbg_events_redraw();
+    } else if (dbg.cursor <= DBGE_TIME) {
+        dbg_events_step(dbg.cursor, 1);
+        sfx_play(SFX_CONFIRM);
+        dbg_events_redraw();
+    }
+}
+
+static void dbg_act_input(void)
+{
+    dbg_list_input(DBGA_COUNT, DBG_MENU_ROWS);
+    if (key_hit(KEY_B)) {
+        sfx_play(SFX_CANCEL);
+        dbg_return_menu(DBGI_ACT);
+        return;
+    }
+    if (!key_hit(KEY_A)) return;
+    if (dbg.cursor == DBGA_BACK) {
+        sfx_play(SFX_CANCEL);
+        dbg_return_menu(DBGI_ACT);
+        return;
+    }
+    dbg_set_act(dbg.cursor + 1);
+    sfx_play(SFX_CONFIRM);
+    dbg_act_redraw();
 }
 
 /* ---------------- kin viewer ---------------- */
@@ -197,9 +498,7 @@ static void dbg_kin_input(void)
         dbg_kin_redraw();
     }
     if (key_hit(KEY_B)) {
-        dbg.state = DBG_MENU;
-        dbg.cursor = 1;
-        dbg_redraw();
+        dbg_return_menu(DBGI_KIN);
     }
 }
 
@@ -239,9 +538,7 @@ static void dbg_keeper_input(void)
         dbg_keeper_redraw();
     }
     if (key_hit(KEY_B)) {
-        dbg.state = DBG_MENU;
-        dbg.cursor = 2;
-        dbg_redraw();
+        dbg_return_menu(DBGI_PORTRAITS);
     }
 }
 
@@ -257,9 +554,9 @@ static void dbg_keeper_draw(void)
     case 0: copy32(VRAM_OBJ_TILES + OT_OWKIN(0) * 8, keeper_gfx[dbg.keeper][step % KF_COUNT], 64 * 8); break;
     case 1: copy32(VRAM_OBJ_TILES + OT_OWKIN(4) * 8, hero_front_gfx[step % HF_COUNT], 64 * 8); break;
     case 2: copy32(VRAM_OBJ_TILES + OT_OWKIN(8) * 8, hero_back_gfx[step % HB_COUNT], 64 * 8); break;
-    default: copy32(VRAM_OBJ_TILES + OT_OWKIN(12) * 8, keeper_ow_gfx[dbg.keeper][owf], 8 * 8); break;
+    default: copy32(VRAM_OBJ_TILES + OT_OWKIN(12) * 8, keeper_ow_gfx[dbg.keeper][owf], 4 * 8); break;
     }
-    spr_push(62, 76, OT_OWKIN(12), TALL16x32, OBANK_MON_A, 0, dir == 3 ? ATTR1_HFLIP : 0);
+    spr_push(62, 88, OT_OWKIN(12), SQ16, OBANK_MON_A, 0, dir == 3 ? ATTR1_HFLIP : 0);
     spr_push(0, 40, OT_OWKIN(0), SQ64, OBANK_MON_A, 0, 0);
     spr_push(88, 40, OT_OWKIN(4), SQ64, OBANK_MON_B, 0, 0);
     spr_push(168, 40, OT_OWKIN(8), SQ64, OBANK_MON_B, 0, 0);
@@ -278,18 +575,24 @@ static void debug_update(void)
         dbg_keeper_input();
         return;
     }
+    if (dbg.state == DBG_EVENTS) {
+        dbg_events_input();
+        return;
+    }
+    if (dbg.state == DBG_ACT) {
+        dbg_act_input();
+        return;
+    }
     int count = dbg.state == DBG_MENU ? DBG_ITEM_COUNT : dbg.state == DBG_VIEWS ? dbg_view_count() : MAP_COUNT;
-    dbg_list_input(count);
+    int rows = dbg.state == DBG_MENU ? DBG_MENU_ROWS : DBG_ROWS;
+    dbg_list_input(count, rows);
     if (key_hit(KEY_B)) {
         sfx_play(SFX_CANCEL);
         if (dbg.state == DBG_MENU) {
-            canvas_clear();
-            title_open(save_load() != 0);
+            dbg_leave_to_title();
             return;
         }
-        dbg.state = DBG_MENU;
-        dbg.cursor = dbg.scroll = 0;
-        dbg_redraw();
+        dbg_return_menu(dbg.state == DBG_VIEWS ? DBGI_VIEWS : DBGI_WARP);
         return;
     }
     if (!key_hit(KEY_A)) return;
@@ -306,6 +609,19 @@ static void debug_update(void)
             dbg_keeper_redraw();
             return;
         case DBGI_WARP: dbg.state = DBG_WARP; break;
+        case DBGI_EVENTS:
+            dbg.state = DBG_EVENTS;
+            dbg.cursor = dbg.scroll = 0;
+            dbg.note[0] = 0;
+            dbg_events_redraw();
+            return;
+        case DBGI_ACT:
+            dbg.state = DBG_ACT;
+            dbg.cursor = clampi(story_act() - 1, 0, DBGA_POST);
+            dbg.scroll = dbg.cursor >= DBG_MENU_ROWS ? dbg.cursor - DBG_MENU_ROWS + 1 : 0;
+            dbg.note[0] = 0;
+            dbg_act_redraw();
+            return;
         case DBGI_ADMIN:
             /* the title loaded the save into memory: writing it back only
              * changes the switch */
@@ -314,8 +630,7 @@ static void debug_update(void)
             dbg_redraw();
             return;
         default:
-            canvas_clear();
-            title_open(save_load() != 0);
+            dbg_leave_to_title();
             return;
         }
         dbg.cursor = dbg.scroll = 0;

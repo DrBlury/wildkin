@@ -27,6 +27,7 @@ enum {
     MODE_SHOP, MODE_PC, MODE_BATTLE, MODE_EVOLVE, MODE_TITLE
 };
 static int game_mode;
+static int dialog_on_field(void) { return game_mode == MODE_FIELD; }
 static unsigned frame_count;
 static int intro_field_oam_count;
 
@@ -90,10 +91,12 @@ static void pair_next_choice(void)
 {
     if (!pair_choice) {
         pair_choice = 1;
+        battle.cursor = 0;
         battle.state = BST_ACTION;
         battle.ui_dirty = 1;
     } else if (battle_take_double_turn(pair_choices)) {
         pair_choice = 0;
+        battle.cursor = 0;
     } else {
         sfx_play(SFX_ERROR);
         battle.state = BST_ACTION;
@@ -142,19 +145,18 @@ static void hud_bar_colors(int side)
 static void hud_draw_bar(int side)
 {
     if (battle.pair) {
-        int x = (side >= 2 ? 120 : 0) + 6;
-        int y = (side & 1) ? 27 : 103;
+        int cx = side >= 2 ? 15 : 0;
+        int cy = (side & 1) ? 0 : 10;
         int max = battle.disp[side].max_hp, hp = battle.disp[side].hp;
-        int fill = max > 0 ? clampi(hp * 58 / max, 0, 58) : 0;
-        canvas_fill(x, y, 58, 4, 15);
-        if (fill) canvas_fill(x, y, fill, 4, hp * 4 > max ? 8 : hp * 2 > max ? 10 : 12);
+        draw_hp_bar(cx * 8 + 34, cy * 8 + 19, 38, hp, max);
+        canvas_set_banks(cx + 4, cy + 2, 5, 1, BANK_UI_HUD);
         char buf[20];
         buf[0] = 0;
         str_put_int(buf, hp);
         str_put(buf, "/");
         str_put_int(buf, max);
-        canvas_fill(x + 60, y - 3, 54, 9, 1);
-        small_text_draw(x + 60, y - 3, buf);
+        canvas_fill(cx * 8 + 74, cy * 8 + 17, 39, FONT_SMALL_HEIGHT, 1);
+        small_text_draw(cx * 8 + 113 - small_text_width(buf), cy * 8 + 17, buf);
         return;
     }
     int px = hud_cx(side) * 8, py = hud_cy(side) * 8;
@@ -199,18 +201,17 @@ static void hud_draw(int side)
 {
     if (battle.pair) {
         int cx = side >= 2 ? 15 : 0;
-        int cy = (side & 1) ? 0 : 11;
-        int rows = (side & 1) ? 4 : 3;
+        int cy = (side & 1) ? 0 : 10;
+        int rows = 4;
         canvas_clear_cells(cx, cy, 15, rows);
-        canvas_set_banks(cx, cy, 15, rows, hud_bank(side));
         if (!battle.disp[side].visible) return;
         canvas_window(cx, cy, 15, rows, WIN_BATTLE);
         char level[12];
         str_copy(level, "Lv");
         str_put_int(level, battle.disp[side].level);
-        text_draw_fit(cx * 8 + 5, cy * 8 + 3, battle.disp[side].name, 83);
-        small_text_draw(cx * 8 + 91, cy * 8 + 5, level);
-        if (battle.disp[side].status) draw_status_badge(cx + 12, cy + 2, battle.disp[side].status);
+        text_draw_fit(cx * 8 + 7, cy * 8 + 5, battle.disp[side].name, 76);
+        small_text_draw(cx * 8 + 113 - small_text_width(level), cy * 8 + 8, level);
+        if (battle.disp[side].status) draw_status_badge(cx + 1, cy + 2, battle.disp[side].status);
         hud_draw_bar(side);
         return;
     }
@@ -257,7 +258,8 @@ static void disp_sync(int side)
     battle.disp[side].status = m->status;
     battle.disp[side].lustrous = (m->flags & MF_LUSTROUS) != 0;
     mon_palette_get(battle.disp[side].pal, m->species, battle.disp[side].lustrous);
-    if (side == SIDE_ALLY) battle.disp_xp = m->xp;
+    if (side == SIDE_ALLY || (battle.pair && side == SIDE_ALLY_2 && party[battle.ally].hp == 0))
+        battle.disp_xp = m->xp;
     if (side == SIDE_ENEMY) battle.disp[side].caught = battle.kind == BK_WILD && dex_caught[m->species];
     battle.hud_dirty |= 1 << side;
 }
@@ -305,9 +307,10 @@ static void draw_action_box(void)
     int command_row = battle.pair ? 14 : CMD_CY;
     canvas_window(CMD_CX, command_row, CANVAS_COLS - CMD_CX, 20 - command_row, WIN_MENU);
     for (int i = 0; i < 4; i++) {
-        int x = CMD_CX * 8 + 16, y = battle.pair ? 114 + i * 10 : CMD_Y0 + i * CMD_PITCH;
+        int x = CMD_CX * 8 + 16, y = battle.pair ? 115 + i * 10 : CMD_Y0 + i * CMD_PITCH;
         if (i == battle.cursor) {
-            canvas_glow(CMD_CX * 8 + 3, y, (CANVAS_COLS - CMD_CX) * 8 - 6, CMD_PITCH);
+            if (battle.pair) canvas_glow(CMD_CX * 8 + 4, y + 1, (CANVAS_COLS - CMD_CX) * 8 - 8, 10);
+            else canvas_glow(CMD_CX * 8 + 3, y, (CANVAS_COLS - CMD_CX) * 8 - 6, CMD_PITCH);
             text_draw(x - 9, y, "{");
         }
         if (i == 3 && battle_run_chance() == 0 && (battle.kind == BK_TRAINER || battle.no_run))
@@ -333,7 +336,8 @@ static int move_tab(int move)
     const Move *mv = &MOVES[move];
     int eff = type_effectiveness(mv->type, side_mon(SIDE_ENEMY)->species);
     if (mv->cat == CAT_STATUS) {
-        if ((mv->effect == EF_STATUS || mv->effect == EF_FOE_STAT || mv->effect == EF_FOE_STATS) && eff == 0)
+        if ((mv->effect == EF_STATUS || mv->effect == EF_FOE_STAT || mv->effect == EF_FOE_STATS ||
+             mv->effect == EF_SIPHON_STAT || (mv->effect == EF_DISPEL && mv->param == 0)) && eff == 0)
             return BL_NONE;
         return -1;
     }
@@ -349,12 +353,12 @@ static void draw_move_box(void)
     canvas_window(0, 14, 22, 6, WIN_STD);
     canvas_window(22, 14, 8, 6, WIN_STD);
     for (int i = 0; i < MAX_MOVES; i++) {
-        int x = 16 + (i & 1) * 80, y = 120 + (i >> 1) * LINE_H;
+        int x = 18 + (i & 1) * 78, y = 120 + (i >> 1) * LINE_H;
         if (i == battle.move_cursor) {
-            canvas_glow(x - 11, y - 1, 80, 14);
+            canvas_glow(x - 11, y - 1, 78, 14);
             text_draw(x - 10, y, "{");
         }
-        text_draw_fit(x, y, m->moves[i] == MOVE_NONE ? "-" : MOVES[m->moves[i]].name, 72);
+        text_draw_fit(x, y, m->moves[i] == MOVE_NONE ? "-" : MOVES[m->moves[i]].name, 70);
     }
     clear_tab();
     int mv = m->moves[battle.move_cursor];
@@ -414,6 +418,7 @@ static void lantern_update(BEvent *e)
         if (t == 0) {
             sfx_play(SFX_SEND_OUT);
             part_add(PK_BIG_GROW, ex, top, 0, 0, FXB_GLOW, OBANK_LIGHT, 14, 0);
+            part_add(PK_RING_GROW, ex, top, 0, 0, FX_RING, OBANK_LIGHT, 10, 0);
         }
         feel.flash[SIDE_ENEMY] = 6;
         battle.disp[SIDE_ENEMY].shrink = (t + 1) * 256 / LANTERN_OPEN;
@@ -428,7 +433,7 @@ static void lantern_update(BEvent *e)
     if (t < LANTERN_DROP) {                              /* closes and drops to the ground */
         battle.lantern_x = ex;
         battle.lantern_y = top + (ey - top) * ease_in(t, LANTERN_DROP) / 256;
-        if (t == LANTERN_DROP - 1) sfx_play(SFX_WOBBLE);
+        if (t == LANTERN_DROP - 1) sfx_play(SFX_CATCH_BOUNCE);
         return;
     }
     t -= LANTERN_DROP;
@@ -447,15 +452,18 @@ static void lantern_update(BEvent *e)
         battle.lantern_frame = 0;
         battle.lantern_glow = after < 30 ? 6 - after / 5 : 0;
         if (after == 0) {
-            sfx_play(SFX_BEFRIEND);
+            sfx_play(SFX_CATCH_CLICK);
             build_fx_palette(OBANK_FX_HIT, RGB15(31, 30, 18), RGB15(31, 22, 6));
             spark_burst(ex, ey - 6, 6, 26, FX_STAR, OBANK_FX_HIT);
         }
+        if (after == 10) sfx_play(SFX_BEFRIEND);
     } else {                                             /* it breaks free */
         battle.lantern_frame = 3;
         if (after == 0) {
             sfx_play(SFX_BREAK_FREE);
+            sfx_play_cry(battle.disp[SIDE_ENEMY].species, CRY_FIERCE);
             part_add(PK_BIG_GROW, ex, ey - 8, 0, 0, FXB_GLOW, OBANK_LIGHT, 12, 0);
+            part_add(PK_RING_GROW, ex, ey - 8, 0, 0, FX_RING, OBANK_LIGHT, 10, 0);
             battle.disp[SIDE_ENEMY].visible = 1;
             battle.disp[SIDE_ENEMY].pop = 1;
             battle.hud_dirty |= 1 << SIDE_ENEMY;
@@ -551,12 +559,16 @@ static void team_row_draw(void)
 {
     if (battle.pair || battle.kind != BK_TRAINER || battle.team_count < 1) return;
     if (!battle.disp[SIDE_ENEMY].visible && battle.state != BST_EVENTS) return;
-    int x0 = HUD_ENEMY_CX * 8 + 6, y = HUD_ENEMY_CY * 8 + 33;
+    int j = battle.disp[SIDE_ENEMY].jolt;
+    int jx = j ? ((j & 2) ? 1 : -1) * (j + 2) / 4 : 0;
+    int jy = j > 5 ? ((j & 1) ? 1 : 0) : 0;
+    int x0 = HUD_ENEMY_CX * 8 + 100 - battle.team_count * 8 + jx;
+    int y = HUD_ENEMY_CY * 8 + 22 + jy;
     for (int i = 0; i < battle.team_count; i++) {
         int awake = battle.team[i].hp > 0;
         /* the one on screen goes dark when its bar empties, not before */
         if (i == disp_foe_idx && battle.disp[SIDE_ENEMY].visible) awake = battle.disp[SIDE_ENEMY].hp > 0;
-        spr_push(x0 + i * 9, y, OT_LANTERN_MINI + (awake ? 0 : 1), SQ8, OBANK_CAPSULE, 0, 0);
+        spr_push(x0 + i * 8, y, OT_LANTERN_MINI + (awake ? 0 : 1), SQ8, OBANK_CAPSULE, 0, 0);
     }
 }
 
@@ -586,10 +598,11 @@ static void xp_level_up(int slot, int remaining)
     bev_insert_next(EV_SFX, 0, SFX_LEVEL_UP, 0, off++);
     BEvent *t = bev_insert_next(EV_TEXT, 0, MSGM_WAIT, 0, off++);
     str_copy(t->text, msg);
-    u8 moves[4];
+    int xp_side = battle.pair && slot == battle.ally2 ? SIDE_ALLY_2 : SIDE_ALLY;
+    u16 moves[4];
     int n = learnset_at(m->species, m->level, moves);
-    for (int i = 0; i < n; i++) bev_insert_next(EV_LEARN, SIDE_ALLY, slot, moves[i], off++);
-    if (remaining > 0) bev_insert_next(EV_XP, SIDE_ALLY, slot, remaining, off++);
+    for (int i = 0; i < n; i++) bev_insert_next(EV_LEARN, xp_side, slot, moves[i], off++);
+    if (remaining > 0) bev_insert_next(EV_XP, xp_side, slot, remaining, off++);
 }
 
 /* Pop-in scale of a kin being sent out (8.8): 0 -> 1.12 -> 1.0. */
@@ -690,6 +703,7 @@ static int bev_run(BEvent *e)
                 anim.dur = 24;
                 anim.tint_color = TYPE_TINT[SPECIES[battle.disp[side].species].type1];
                 build_fx_palette(OBANK_FX_A, anim.tint_color, RGB15(31, 31, 31));
+                sfx_play_cry(battle.disp[side].species, CRY_FIERCE);
                 if (battle.disp[side].lustrous) {    /* a rare hue: it sparkles */
                     build_fx_palette(OBANK_FX_HIT, RGB15(31, 31, 20), RGB15(20, 31, 31));
                     spark_burst(side_cx(side), side_cy(side), 8, 28, FX_SPARKLE, OBANK_FX_HIT);
@@ -698,10 +712,11 @@ static int bev_run(BEvent *e)
             }
             break;
         case EV_LANTERN:
-            battle.lantern_kind = clampi(e->b, 0, 2);
+            battle.lantern_kind = clampi(e->b, 0, LK_COUNT - 1);
             break;
         case EV_FAINT:
             sfx_play(SFX_DOZE);
+            sfx_play_cry(battle.disp[side].species, CRY_FAINT);
             feel.flash[side] = 8;
             squash(side, 236, 280);
             break;
@@ -718,7 +733,7 @@ static int bev_run(BEvent *e)
             disp_sync(side);
             return 1;
         case EV_MONEY:
-            money = clampi(money + e->a, 0, 999999);
+            money = clampi(money + e->a, 0, 9999999);
             sfx_play(SFX_BUY);
             return 1;
         case EV_END:
@@ -730,6 +745,7 @@ static int bev_run(BEvent *e)
             Monster *m = &party[e->a];
             if (monster_knows(m, e->b)) return 1;
             if (monster_add_move(m, e->b)) {
+                sfx_play(SFX_SPARKLE);
                 BEvent *t = bev_insert_next(EV_TEXT, 0, MSGM_WAIT, 0, 0);
                 str_copy(t->text, kin_name(m));
                 str_put(t->text, " learned ");
@@ -838,12 +854,17 @@ static int bev_run(BEvent *e)
         if (it == 0) {
             sfx_play(SFX_SEND_OUT);
             part_add(PK_BIG_GROW, cx, cy + 8, 0, 0, FXB_GLOW, OBANK_LIGHT, 14, 0);
+            part_add(PK_RING_GROW, cx, cy + 8, 0, 0, FX_RING, OBANK_LIGHT, 10, 0);
             feel.bright = 3;
             if (battle.disp[side].lustrous) {
                 build_fx_palette(OBANK_FX_HIT, RGB15(31, 31, 20), RGB15(20, 31, 31));
                 spark_burst(cx, cy + 10, 8, 28, FX_SPARKLE, OBANK_FX_HIT);
                 sfx_play(SFX_SPARKLE);
             }
+        }
+        if (it == 6) {
+            int cry_m = battle.disp[side].lustrous ? CRY_HAPPY : ((side & 1) && battle.master ? CRY_FIERCE : CRY_NORMAL);
+            sfx_play_cry(battle.disp[side].species, cry_m);
         }
         if (it == 0) {
             battle.disp[side].inlantern = 0;
@@ -889,18 +910,24 @@ static int bev_run(BEvent *e)
         u32 span = next - xp_for_level(m->level);
         int step = (int)(span / 48) + 1;
         int give = step < e->b ? step : e->b;
+        int xp_side = battle.pair && e->a == battle.ally2 ? SIDE_ALLY_2 : SIDE_ALLY;
         if (m->xp + (u32)give >= next) {
             int used = (int)(next - m->xp);
             m->xp = next;
-            battle.disp_xp = m->xp;
-            battle.hud_dirty |= 1 << (battle.pair && e->a == battle.ally2 ? SIDE_ALLY_2 : SIDE_ALLY);
+            if (xp_side == SIDE_ALLY || party[battle.ally].hp == 0) battle.disp_xp = m->xp;
+            battle.hud_dirty |= 1 << xp_side;
             xp_level_up(e->a, e->b - used);
             return 1;
         }
         m->xp += (u32)give;
         e->b = (s16)(e->b - give);
-        battle.disp_xp = m->xp;
-        battle.hud_dirty |= 1 << (battle.pair && e->a == battle.ally2 ? SIDE_ALLY_2 : SIDE_ALLY);
+        if ((t % 3) == 0) {
+            u32 base = xp_for_level(m->level);
+            int frac = span ? (int)((m->xp - base) * 24 / span) : 0;
+            sfx_play_tone(64 + clampi(frac, 0, 24), 2, 5, 1, 0);
+        }
+        if (xp_side == SIDE_ALLY || party[battle.ally].hp == 0) battle.disp_xp = m->xp;
+        battle.hud_dirty |= 1 << xp_side;
         return e->b <= 0;
     }
     default:
@@ -1029,6 +1056,9 @@ static void battle_reset(int kind)
     for (int i = 0; i < 6; i++) battle.move_cursor_of[i] = 0;
     for (int s = 0; s < BATTLE_ACTORS; s++) {
         battle.flinch[s] = 0;
+        battle.guard[s] = 0;
+        battle.guard_streak[s] = 0;
+        battle.hit_this_turn[s] = 0;
         for (int i = 0; i < STAT_COUNT; i++) battle.stages[s][i] = 0;
         battle.disp[s].visible = 0;
         battle.disp[s].drop = 0;
@@ -1056,6 +1086,7 @@ static void battle_queue_intro(void)
     char msg[BEV_TEXT];
     if (battle.pair) {
         bsay_wait("Two wardens challenge your pair!");
+        bev_push(EV_PORTRAIT, SIDE_ENEMY, PA_THROW, 0);
         for (int i = 0; i < 2; i++) {
             int actor = SIDE_ENEMY + 2 * i;
             bev_push(EV_SEND_OUT, actor, 0, 0);
@@ -1065,6 +1096,7 @@ static void battle_queue_intro(void)
             str_put(msg, "!");
             bsay(msg);
         }
+        bev_push(EV_PORTRAIT, SIDE_ALLY, PA_THROW, 0);
         for (int i = 0; i < 2; i++) {
             int actor = SIDE_ALLY + 2 * i;
             bev_push(EV_SEND_OUT, actor, i ? battle.ally2 : battle.ally, 0);
@@ -1073,6 +1105,7 @@ static void battle_queue_intro(void)
             str_put(msg, "!");
             bsay(msg);
         }
+        apply_meal_stages();
         for (int actor = 0; actor < BATTLE_ACTORS; actor++) {
             battle.target = actor & 1 ? SIDE_ALLY : SIDE_ENEMY;
             entry_traits(actor);
@@ -1142,13 +1175,7 @@ MAYBE_UNUSED static void battle_start_legend(Monster m, int scene)
 
 static void battle_set_title(const char *name, int master)
 {
-    int spaced = 0;
-    for (const char *c = name; *c; c++)
-        if (*c == ' ') spaced = 1;
-    battle.foe_title[0] = 0;
-    if (!spaced) str_copy(battle.foe_title, master ? "HALL MASTER " : "WARDEN ");
-    if (str_len(battle.foe_title) + str_len(name) < sizeof(battle.foe_title))
-        str_put(battle.foe_title, name);
+    battle_format_title(battle.foe_title, sizeof(battle.foe_title), name, master);
 }
 
 static void battle_start_trainer_team(const TrainerTeam *t)
@@ -1321,6 +1348,18 @@ static void battle_action_input(void)
         }
         return;
     }
+    if (key_hit(KEY_B)) {
+        if (battle.pair && pair_choice == 1 && side_mon(SIDE_ALLY)->hp > 0) {
+            int prev_kind = pair_choices[0].kind;
+            pair_choice = 0;
+            pair_choices[0] = (BattlePairAction){ ACT_MOVE, -1, SIDE_ENEMY, 0 };
+            pair_choices[1] = (BattlePairAction){ ACT_MOVE, -1, SIDE_ENEMY, 0 };
+            battle.cursor = prev_kind == ACT_ITEM ? 1 : prev_kind == ACT_SWITCH ? 2 : 0;
+            battle.ui_dirty = 1;
+            sfx_play(SFX_CANCEL);
+        }
+        return;
+    }
     if (!key_hit(KEY_A)) return;
     sfx_play(SFX_CONFIRM);
     switch (battle.cursor) {
@@ -1411,6 +1450,37 @@ static void battle_party_result(int slot, int forced)
     battle_reload_gfx();
     battle.hud_dirty = battle.pair ? 15 : 3;
     if (battle.pair) {
+        if (forced) {
+            int actor = !side_mon(SIDE_ALLY)->hp ? SIDE_ALLY :
+                        !side_mon(SIDE_ALLY_2)->hp ? SIDE_ALLY_2 : -1;
+            if (actor < 0) {
+                battle.state = BST_ACTION;
+                battle.ui_dirty = 1;
+                return;
+            }
+            if (slot < 0 || slot == battle.ally || slot == battle.ally2 || party[slot].hp == 0) {
+                battle.state = BST_FORCED;
+                battle.ui_dirty = 1;
+                party_screen_open(PCTX_BATTLE_FORCED, 0);
+                return;
+            }
+            battle_pair_send_out(actor, slot);
+            if (!side_mon(SIDE_ALLY_2)->hp) {
+                if (battle_pair_reserve_count() >= 2) {
+                    battle.return_state = BST_FORCED;
+                } else {
+                    int next = battle_pair_reserve(SIDE_ALLY_2);
+                    if (next >= 0) battle_pair_send_out(SIDE_ALLY_2, next);
+                    battle.return_state = BST_ACTION;
+                }
+            } else {
+                battle.return_state = BST_ACTION;
+            }
+            pair_choice = 0;
+            battle.cursor = 0;
+            battle_play();
+            return;
+        }
         if (slot < 0) { battle.state = BST_ACTION; battle.ui_dirty = 1; return; }
         if (slot == battle.ally || slot == battle.ally2 || party[slot].hp == 0 ||
             (pair_choice && pair_choices[0].kind == ACT_SWITCH && pair_choices[0].slot == slot)) {
@@ -1533,19 +1603,35 @@ static void battle_update(void)
     case BST_EVENTS:
         battle_events_update();
         break;
-    case BST_ACTION:
+    case BST_ACTION: {
+        /* gentle low-HP warning chime while picking an action */
+        const Monster *am = side_mon(battle.pair && pair_choice ? SIDE_ALLY_2 : SIDE_ALLY);
+        if (am->hp > 0 && am->hp * 4 <= am->max_hp && (frame_count % 72) == 0 && !sfx_busy())
+            sfx_play(SFX_HP_LOW);
         battle_action_input();
         break;
+    }
     case BST_MOVES:
         battle_moves_input();
         break;
     case BST_TARGET:
-        if (key_hit(KEY_LEFT) && (battle_pair_live() & (1u << SIDE_ENEMY)))
-            pair_target = SIDE_ENEMY, battle.ui_dirty = 1;
-        if (key_hit(KEY_RIGHT) && (battle_pair_live() & (1u << SIDE_ENEMY_2)))
-            pair_target = SIDE_ENEMY_2, battle.ui_dirty = 1;
-        if (key_hit(KEY_B)) battle.state = BST_MOVES, battle.ui_dirty = 1;
+        if (key_hit(KEY_LEFT) && (battle_pair_live() & (1u << SIDE_ENEMY)) && pair_target != SIDE_ENEMY) {
+            pair_target = SIDE_ENEMY;
+            sfx_play(SFX_CURSOR);
+            battle.ui_dirty = 1;
+        }
+        if (key_hit(KEY_RIGHT) && (battle_pair_live() & (1u << SIDE_ENEMY_2)) && pair_target != SIDE_ENEMY_2) {
+            pair_target = SIDE_ENEMY_2;
+            sfx_play(SFX_CURSOR);
+            battle.ui_dirty = 1;
+        }
+        if (key_hit(KEY_B)) {
+            sfx_play(SFX_CANCEL);
+            battle.state = BST_MOVES;
+            battle.ui_dirty = 1;
+        }
         if (key_hit(KEY_A)) {
+            sfx_play(SFX_CONFIRM);
             pair_choices[pair_choice].target = pair_target;
             pair_next_choice();
         }
@@ -1594,31 +1680,91 @@ static void lines_repeat16(u16 *t)
     t[LINE_COPIES * SCREEN_HEIGHT] = t[0];
 }
 
+static int battle_scene_shimmer(void)
+{
+    if (battle.state == BST_INTRO && battle.timer <= INTRO_DARK) return 0;
+    switch (battle.scene) {
+    case BSCENE_VOLCANO:
+    case BSCENE_LAKE:
+    case BSCENE_SEA:
+    case BSCENE_COAST:
+    case BSCENE_DREAM:
+    case BSCENE_STORM:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static void battle_draw_lines(void)
 {
-    u32 *b0 = line_bg0[line_buf], *b1 = line_bg1[line_buf];
     int w = anim.wobble;
-    for (int y = 0; y < SCREEN_HEIGHT; y++) {
-        int hx = -shake_x, vy = -shake_y;
-        a3_cam_line(y, &hx, &vy);
-        if (w) hx += soft_sin(y * 6 + (int)frame_count * 10) * w / 64;
-        b0[y] = (u32)(hx & 0x1FF) | ((u32)(vy & 0x1FF) << 16);
-    }
-    for (int s = 0; s < 2; s++) {
-        int j = battle.disp[s].jolt;
-        int jx = j ? ((j & 2) ? 1 : -1) * (j + 2) / 4 : 0;
-        int jy = j > 5 ? ((j & 1) ? 1 : 0) : 0;
-        int y0 = s == SIDE_ENEMY ? 4 : 60, y1 = s == SIDE_ENEMY ? 46 : 110;
-        if (s == SIDE_ENEMY) for (int y = 0; y < y0; y++) b1[y] = 0;
-        else for (int y = 46; y < y0; y++) b1[y] = 0;
-        for (int y = y0; y < y1; y++) b1[y] = (u32)(-jx & 0x1FF) | ((u32)(-jy & 0x1FF) << 16);
-    }
-    for (int y = 110; y < SCREEN_HEIGHT; y++) b1[y] = 0;
-    lines_repeat32(b0);
-    lines_repeat32(b1);
-    oam_line_bg0 = b0;
-    oam_line_bg1 = b1;
+    int sw = battle_scene_shimmer();
+    int jolt_any = 0;
+    for (int s = 0; s < (battle.pair ? BATTLE_ACTORS : 2); s++)
+        if (battle.disp[s].jolt) { jolt_any = 1; break; }
     int r = intro_radius();
+    int need_bg0 = w || sw || a3_cam_moved() || shake_x || shake_y;
+
+    if (!need_bg0 && !jolt_any && !banner_on && r < 0) {
+        oam_line_bg0 = 0;
+        oam_line_bg1 = 0;
+        oam_line_win0h = 0;
+        return;
+    }
+
+    if (need_bg0) {
+        u32 *b0 = line_bg0[line_buf];
+        for (int y = 0; y < SCREEN_HEIGHT; y++) {
+            int hx = -shake_x, vy = -shake_y;
+            a3_cam_line(y, &hx, &vy);
+            if (w) {
+                hx += soft_sin(y * 6 + (int)frame_count * 10) * w / 64;
+            } else if (sw) {
+                int band = 0, v = 0;
+                if (battle.scene == BSCENE_VOLCANO && y >= 24 && y < 108) {
+                    v = soft_sin(y * 8 + (int)frame_count * 4);
+                    band = 1;
+                } else if ((battle.scene == BSCENE_LAKE || battle.scene == BSCENE_SEA ||
+                            battle.scene == BSCENE_COAST) && y >= 60 && y < 112) {
+                    v = soft_sin(y * 10 - (int)frame_count * 3);
+                    band = 1;
+                } else if (battle.scene == BSCENE_DREAM && y >= 16 && y < 112) {
+                    v = soft_sin(y * 5 + (int)frame_count * 2);
+                    band = 1;
+                } else if (battle.scene == BSCENE_STORM && y < 56) {
+                    v = soft_sin(y * 4 - (int)frame_count * 3);
+                    band = 1;
+                }
+                if (band) hx += v >= 46 ? 1 : (v <= -46 ? -1 : 0);
+            }
+            b0[y] = (u32)(hx & 0x1FF) | ((u32)(vy & 0x1FF) << 16);
+        }
+        lines_repeat32(b0);
+        oam_line_bg0 = b0;
+    } else {
+        oam_line_bg0 = 0;
+    }
+
+    if (jolt_any) {
+        u32 *b1 = line_bg1[line_buf];
+        for (int y = 0; y < SCREEN_HEIGHT; y++) b1[y] = 0;
+        for (int s = 0; s < 2; s++) {
+            int j = battle.disp[s].jolt;
+            if (battle.pair && battle.disp[s + 2].jolt > j) j = battle.disp[s + 2].jolt;
+            int jx = j ? ((j & 2) ? 1 : -1) * (j + 2) / 4 : 0;
+            int jy = j > 5 ? ((j & 1) ? 1 : 0) : 0;
+            int y0 = battle.pair ? (s == SIDE_ENEMY ? 0 : 80) : (s == SIDE_ENEMY ? 4 : 60);
+            int y1 = battle.pair ? (s == SIDE_ENEMY ? 34 : 115) : (s == SIDE_ENEMY ? 46 : 110);
+            u32 val = (u32)(-jx & 0x1FF) | ((u32)(-jy & 0x1FF) << 16);
+            for (int y = y0; y < y1; y++) b1[y] = val;
+        }
+        lines_repeat32(b1);
+        oam_line_bg1 = b1;
+    } else {
+        oam_line_bg1 = 0;
+    }
+
     if (r >= 0) {
         u16 *wl = line_win[line_buf];
         int cx = 120, cy = 58;
@@ -1641,6 +1787,8 @@ static void battle_draw_lines(void)
             wl[y] = (y >= BANNER_Y0 && y < BANNER_Y1) ? (u16)((banner_l << 8) | banner_r) : (u16)240;
         lines_repeat16(wl);
         oam_line_win0h = wl;
+    } else {
+        oam_line_win0h = 0;
     }
     line_buf ^= 1;
 }
@@ -1681,9 +1829,11 @@ static void battle_draw_battlers(void)
         int y = base_y + battle.disp[side].drop + anim.mon_dy[side] + shake_y;
         int sx = feel.sx[side] * anim.scale_x[side] / 256;
         int sy = feel.sy[side] * anim.scale_y[side] / 256;
-        if (battle.pair) sx = sx * 184 / 256, sy = sy * 184 / 256;
-        /* idle breathing */
-        if (battle.disp[side].fade == 0) sy = sy * (256 + soft_sin((int)frame_count * 3 + side * 90) / 16) / 256;
+        int resting = battle.disp[side].fade == 0 && battle.disp[side].pop == 0 &&
+                      battle.disp[side].shrink == 0 && sx == 256 && sy == 256 && !a3_cam_moved();
+        if (battle.pair) sx = sx * 192 / 256, sy = sy * 192 / 256;
+        /* Crisp 1px integer vertical breathing bob at rest (no fractional affine shimmer) */
+        if (resting && (((int)frame_count + side * 24) & 32)) y -= 1;
         if (battle.disp[side].pop > 0) {
             int ps = pop_scale(battle.disp[side].pop - 1);
             sx = sx * ps / 256;
@@ -1708,7 +1858,6 @@ static void battle_draw_battlers(void)
         /* keep the feet planted: scale about the bottom of the sprite */
         int anchor = (side & 1) ? 26 : 32;
         y += anchor * (256 - sy) / 256;
-        int aff = oam_affine_scale_rot(sx, sy, 0);
         int flags = battle.disp[side].fade ? ATTR0_BLEND : 0;
         if (anim.mosaic) flags |= SPR_MOSAIC;
         int tile = side == SIDE_ENEMY ? OT_MON_A : side == SIDE_ALLY ? OT_MON_B :
@@ -1717,12 +1866,22 @@ static void battle_draw_battlers(void)
                    side == SIDE_ENEMY_2 ? OBANK_PAIR_FOE : OBANK_PAIR_ALLY;
         trail_x[side][trail_head] = (s16)x;
         trail_y[side][trail_head] = (s16)y;
-        spr_push_affine(x, y, tile, SQ64, bank, 1, flags, aff, 1);
-        if (anim.afterimage && anim.side == side)
-            for (int k = 3; k <= 6; k += 3) {
-                int i = (trail_head - k) & 7;
-                spr_push_affine(trail_x[side][i], trail_y[side][i], tile, SQ64, bank, 1, ATTR0_BLEND, aff, 1);
-            }
+        if (sx == 256 && sy == 256) {
+            spr_push(x, y, tile, SQ64, bank, 1, flags);
+            if (anim.afterimage && anim.side == side)
+                for (int k = 3; k <= 6; k += 3) {
+                    int i = (trail_head - k) & 7;
+                    spr_push(trail_x[side][i], trail_y[side][i], tile, SQ64, bank, 1, ATTR0_BLEND);
+                }
+        } else {
+            int aff = oam_affine_scale_rot(sx, sy, 0);
+            spr_push_affine(x, y, tile, SQ64, bank, 1, flags, aff, 1);
+            if (anim.afterimage && anim.side == side)
+                for (int k = 3; k <= 6; k += 3) {
+                    int i = (trail_head - k) & 7;
+                    spr_push_affine(trail_x[side][i], trail_y[side][i], tile, SQ64, bank, 1, ATTR0_BLEND, aff, 1);
+                }
+        }
     }
 }
 
@@ -1758,11 +1917,17 @@ static void battle_draw(void)
     }
     battle.hud_dirty = 0;
 
-    /* befriended mark on a wild foe's HUD */
+    /* befriended mark anchored cleanly onto the wild foe's HUD plaque bottom bar */
     if (battle.disp[SIDE_ENEMY].caught && hud_shown(SIDE_ENEMY)) {
         int j = battle.disp[SIDE_ENEMY].jolt;
         int jx = j ? ((j & 2) ? 1 : -1) * (j + 2) / 4 : 0;
-        spr_push(HUD_ENEMY_CX * 8 + 98 + jx, HUD_ENEMY_CY * 8 - 3, OT_LANTERN_MINI, SQ8, OBANK_CAPSULE, 0, 0);
+        int jy = j > 5 ? ((j & 1) ? 1 : 0) : 0;
+        spr_push(HUD_ENEMY_CX * 8 + 92 + jx, HUD_ENEMY_CY * 8 + 22 + jy, OT_LANTERN_MINI, SQ8, OBANK_CAPSULE, 0, 0);
+    }
+
+    if (battle.state == BST_ACTION || battle.state == BST_MOVES || battle.state == BST_TARGET) {
+        for (int s = 0; s < 2; s++)
+            if (portrait[s].on && portrait[s].act != PA_RETURN) portrait[s].on = 0;
     }
 
     team_row_draw();
@@ -1828,7 +1993,9 @@ static void battle_draw(void)
         REG_BLDCNT = bld;
         REG_BLDY = (u16)clampi(absi(bright), 0, 16);
     }
-    int fade = battle.disp[0].fade > battle.disp[1].fade ? battle.disp[0].fade : battle.disp[1].fade;
+    int fade = 0;
+    for (int s = 0; s < (battle.pair ? BATTLE_ACTORS : 2); s++)
+        if (battle.disp[s].fade > fade) fade = battle.disp[s].fade;
     if (fade) REG_BLDALPHA = (u16)((16 - fade) | (fade << 8));
     else REG_BLDALPHA = (u16)(7 | (9 << 8));
     REG_MOSAIC = (u16)(anim.mosaic | (anim.mosaic << 4) | (anim.mosaic << 8) | (anim.mosaic << 12));

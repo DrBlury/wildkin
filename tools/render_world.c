@@ -110,10 +110,10 @@ static void draw_entry(u16 e, int x0, int y0, int opaque)
     }
 }
 
-/* A 16x32 overworld sprite (2x4 tiles, 1D) with its 16 colours. */
+/* A 16x16 overworld sprite (2x2 tiles, 1D) with its 16 colours. */
 static void draw_sprite(const u32 *gfx, const u16 *pal, int x0, int y0, int flip)
 {
-    for (int ty = 0; ty < 4; ty++)
+    for (int ty = 0; ty < 2; ty++)
         for (int tx = 0; tx < 2; tx++) {
             const u32 *t = gfx + (ty * 2 + tx) * 8;
             for (int y = 0; y < 8; y++)
@@ -220,7 +220,7 @@ int main(int argc, char **argv)
                 gfx = char_gfx[NPCS[i].chr][0];
                 copy16(pal, char_palettes[NPCS[i].chr], 16);
             }
-            draw_sprite(gfx, pal, a->x * 16, a->y * 16 - 16, a->facing == DIR_RIGHT);
+            draw_sprite(gfx, pal, a->x * 16, a->y * 16 - PERSON_Y_OFF, a->facing == DIR_RIGHT);
         }
         for (int y = 0; y < map_h; y++)
             for (int x = 0; x < map_w; x++)

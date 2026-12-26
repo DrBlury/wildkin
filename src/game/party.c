@@ -10,13 +10,13 @@
 #define BOX_COUNT 8
 #define STORAGE_MAX (BOX_SIZE * BOX_COUNT)   /* the LANTERN SHELF: 8 boxes of 30 */
 
-/* A kin resting on the Shelf, packed to 36 bytes. Stats, HP and uses are
+/* A kin resting on the Shelf, packed to 40 bytes. Stats, HP and uses are
  * rebuilt when it comes back (resting on the Shelf heals it fully).
  * storage[] stays packed and grouped by box: box 0's kin first, then box
  * 1's... (storage_boxes_sync repairs anything else). */
 typedef struct {
     u8 species, level, flags, bond;
-    u8 moves[MAX_MOVES];
+    u16 moves[MAX_MOVES];
     u32 xp;
     u32 pot;                 /* six 5-bit potentials: HP ATK DEF FOCUS WILL SPE */
     u8 temper, trait, size, met_map;
@@ -26,7 +26,7 @@ typedef struct {
     char name[KIN_NAME_LEN]; /* nickname, 0-padded (not terminated when 10 long) */
     u8 pad[2];
 } BoxMon;
-typedef char BoxMonIs36[sizeof(BoxMon) == 36 ? 1 : -1];
+typedef char BoxMonIs40[sizeof(BoxMon) == 40 ? 1 : -1];
 
 static Monster party[PARTY_MAX];
 static int party_count;
@@ -463,6 +463,7 @@ static void learn_forget_pick(int c)
     str_put(msg, MOVES[learn.move].name);
     str_put(msg, "!");
     monster_replace_move(m, c, learn.move);
+    sfx_play(SFX_SPARKLE);
     dlg_say(msg);
 }
 
@@ -490,6 +491,7 @@ static void learn_begin(int slot, int move)
     const char *name = kin_name(m);
     if (monster_knows(m, move)) return;
     if (monster_add_move(m, move)) {
+        sfx_play(SFX_SPARKLE);
         str_copy(msg, name);
         str_put(msg, " learned ");
         str_put(msg, MOVES[move].name);
@@ -554,10 +556,12 @@ static int item_use_field(int item, int slot)
         if (bag[item] <= 0) return 0;
         hush_steps = it->param;
         bag[item]--;
+        sfx_play(SFX_LORE);
         dlg_say("The HUSH BELL rings out a soft anti-phase hum. Wild kin won't notice your team for a while.");
         return 1;
     }
     if (bag[item] <= 0 || slot < 0 || slot >= party_count) return 0;
+    int use_sfx = SFX_HEAL_CHIME;
     switch (it->kind) {
     case IK_HEAL:
         if (m->hp == 0 || m->hp >= m->max_hp) return 0;
@@ -574,12 +578,14 @@ static int item_use_field(int item, int slot)
         if (m->hp == 0 || m->status == STATUS_NONE) return 0;
         m->status = STATUS_NONE;
         m->sleep_turns = 0;
+        use_sfx = SFX_SPARKLE;
         str_copy(msg, name);
         str_put(msg, " was cured of its status problem.");
         break;
     case IK_WAKE:
         if (m->hp > 0) return 0;
         m->hp = (u16)(m->max_hp / 2 > 0 ? m->max_hp / 2 : 1);
+        use_sfx = SFX_HEAL_CHIME;
         str_copy(msg, name);
         str_put(msg, " woke up with a start, ready to go!");
         break;
@@ -593,6 +599,7 @@ static int item_use_field(int item, int slot)
                 ok = 1;
             }
         if (!ok) return 0;
+        use_sfx = SFX_SPARKLE;
         str_copy(msg, name);
         str_put(msg, it->kind == IK_TEA_ALL ? "'s moves were fully restored." : "'s moves got their uses back.");
         break;
@@ -617,6 +624,7 @@ static int item_use_field(int item, int slot)
     case IK_REVIVE:
         if (m->hp > 0) return 0;
         m->hp = m->max_hp;
+        use_sfx = SFX_HEAL;
         str_copy(msg, name);
         str_put(msg, " woke up fully refreshed!");
         break;
@@ -624,13 +632,14 @@ static int item_use_field(int item, int slot)
         if (m->level >= MAX_LEVEL) return 0;
         monster_level_up(m);
         if (m->hp == 0) m->hp = 1;
+        sfx_play(SFX_LEVEL_UP);
         str_copy(msg, name);
         str_put(msg, " grew to Lv. ");
         str_put_int(msg, m->level);
         str_put(msg, "!");
         bag[item]--;
         dlg_say(msg);
-        u8 moves[4];
+        u16 moves[4];
         int n = learnset_at(m->species, m->level, moves);
         for (int i = 0; i < n; i++) learn_begin(slot, moves[i]);
         int into = monster_level_evolution(m);
@@ -641,6 +650,7 @@ static int item_use_field(int item, int slot)
         int into = monster_item_evolution(m, item);
         if (into < 0) return 0;
         bag[item]--;
+        sfx_play(SFX_EVO_FLASH);
         evo_request(slot, into);
         return 1;
     }
@@ -648,6 +658,7 @@ static int item_use_field(int item, int slot)
         return 0;
     }
     bag[item]--;
+    sfx_play(use_sfx);
     dlg_say(msg);
     return 1;
 }
@@ -668,7 +679,7 @@ static int registered_item_use(void)
 {
     int it = registered_item();
     if (it < 0) return 0;
-    sfx_play(SFX_CONFIRM);
+    sfx_play(SFX_EQUIP);
     item_use_field(it, 0);
     return 1;
 }

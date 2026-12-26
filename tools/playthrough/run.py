@@ -9,13 +9,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 WORLD = ROOT / 'src/game/world'
+sys.path.insert(0, str(ROOT / 'tools'))
+from world_includes import read_world_source
+
 
 def ids(name, prefix):
-    result = []
-    for include in re.findall(r'#include "([^"]+)"', (WORLD / name).read_text()):
-        text = (WORLD / include).read_text()
-        result.extend(re.findall(r'^\s*(' + prefix + r'[A-Z0-9_]+)\s*,', text, re.M))
-    return {token: i for i, token in enumerate(result)}
+    text = read_world_source(WORLD / name, WORLD)
+    tokens = re.findall(r'\b' + prefix + r'[A-Z0-9_]+\b', text)
+    return {token: i for i, token in enumerate(tokens)}
 
 def symbols():
     output = subprocess.check_output(['arm-none-eabi-nm', str(ROOT / 'game.elf')], text=True)
@@ -167,7 +168,10 @@ def main():
     route = build / 'playtime-route.txt'
     route.write_text('\n'.join(converted) + '\n')
     binary = build / 'playtime-runner'
-    prefix = os.environ.get('MGBA_PREFIX', '/opt/homebrew')
+    default_prefix = str(Path.home() / '.local/mgba')
+    if not (Path(default_prefix) / 'include/mgba/core/core.h').is_file():
+        default_prefix = '/opt/homebrew'
+    prefix = os.environ.get('MGBA_PREFIX', default_prefix)
     subprocess.run(['cc', '-std=c11', '-O2', '-Wall', '-Wextra', '-I' + prefix + '/include',
                     '-o', str(binary), str(ROOT / 'tools/playthrough/runner.c'),
                     '-L' + prefix + '/lib', '-lmgba'], check=True)

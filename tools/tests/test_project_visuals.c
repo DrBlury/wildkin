@@ -10,7 +10,7 @@ static int clear_land(int x, int y)
 
 static void test_patch_shapes(void)
 {
-    const int maps[] = { MAP_BROOKMILL, MAP_LUMEN, MAP_CINDER_CROSSING,
+    const int maps[] = { MAP_TOWN, MAP_BROOKMILL, MAP_LUMEN, MAP_CINDER_CROSSING,
                          MAP_RAILHEAD, MAP_FOOTHILLS, MAP_TIMBERLINE, MAP_REEDWICK };
     fresh_game();
     for (unsigned i = 0; i < sizeof(maps) / sizeof(maps[0]); i++) {
@@ -141,12 +141,53 @@ static void test_tram_and_lift_scenes(void)
           "lift scene lands at the Timberline return stop");
 }
 
+static void test_maple_market_hall(void)
+{
+    fresh_game();
+    int market_warp = -1;
+    for (int i = 0; i < WARP_COUNT; i++)
+        if (WARPS[i].map == MAP_TOWN && WARPS[i].dest == MAP_MAPLE_MARKET) market_warp = i;
+    CHECK(market_warp >= 0, "Maple Market Hall warp exists from MAP_TOWN");
+    CHECK(market_warp >= 0 && !warp_is_open(&WARPS[market_warp]),
+          "Maple Market Hall warp is locked before FLAG_PROJECT_MARKET");
+    map_load(MAP_TOWN);
+    CHECK(!(cell_attr(15, 32) & A_DOOR) && clear_land(15, 32) && clear_land(15, 33),
+          "reserved plaza pad is walkable and has no door before construction");
+    int lot_sign = sign_at(18, 32);
+    CHECK(lot_sign >= 0 && strstr(SIGNS[lot_sign].text, "LOT") != NULL &&
+          strstr(SIGNS[lot_sign].text, "once built") != NULL,
+          "Market sign accurately reflects reserved lot before construction");
+    u16 before = map_cells[30 * map_w + 15];
+    flag_set(FLAG_PROJECT_MARKET);
+    CHECK(market_warp >= 0 && warp_is_open(&WARPS[market_warp]),
+          "FLAG_PROJECT_MARKET unlocks the MAP_TOWN -> MAP_MAPLE_MARKET warp");
+    map_load(MAP_TOWN);
+    CHECK((cell_attr(15, 32) & A_DOOR) && clear_land(15, 33) &&
+          map_cells[30 * map_w + 15] != before,
+          "FLAG_PROJECT_MARKET reveals the Market Hall facade and door");
+    field_load_tileset();
+    CHECK(decor_tiles_wanted <= SCENE_TILE_MAX,
+          "completed Maple Village still fits its scene-tile budget");
+    map_load(MAP_MAPLE_MARKET);
+    field_load_tileset();
+    CHECK(decor_tiles_wanted <= SCENE_TILE_MAX &&
+          (cell_attr(6, 8) & A_EXIT) && (cell_attr(6, 3) & A_COUNTER),
+          "Maple Market Hall interior fits VRAM and has valid exit/counter");
+    int overlap_corner = 0;
+    const MapDef *mkt = &MAPS[MAP_MAPLE_MARKET];
+    for (int i = 0; i < mkt->decor_count; i++) {
+        if (mkt->decor[i].x == 0 && mkt->decor[i].y == 7) overlap_corner = 1;
+    }
+    CHECK(!overlap_corner, "Market corner plant does not overlap left-wall barrel");
+}
+
 int main(void)
 {
     game_init();
     test_patch_shapes();
     test_cinder_bridge();
     test_projects_and_landings();
+    test_maple_market_hall();
     test_punt_voyage();
     test_tram_and_lift_scenes();
     printf("project visuals: %d failures\n", failures);

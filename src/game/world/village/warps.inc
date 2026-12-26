@@ -8,3 +8,4 @@
     { MAP_WOOD, 36, 8, MAP_CABIN, 5, 8 },
     { MAP_LAKE, 29, 6, MAP_STATION, 6, 8 },
     { MAP_WOOD, 17, 5, MAP_ROOTWOOD_PATH, 3, 7, .required_flag = FLAG_VOLT_CREST },
+    { MAP_TOWN, 15, 32, MAP_MAPLE_MARKET, 6, 8, .required_flag = FLAG_PROJECT_MARKET },

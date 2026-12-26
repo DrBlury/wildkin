@@ -11,7 +11,7 @@ static struct mCore *core;
 static unsigned map_addr, player_addr, mode_addr, flags_addr, dialog_addr;
 static unsigned phase_addr, battle_addr, party_addr, moves_addr, warp_addr, switch_addr, party_count_addr;
 static int wild_wins, wild_runs, wardens, dialogs, wild_limit = 6;
-static int master_choice, master_bouts, master_team_count, master_max_foe;
+static int master_choice, master_bouts, master_team_count, master_max_foe, master_map = -1;
 static int forced_cursor = -1;
 static int loss_snapshot_taken;
 /* Filled only after run.py verifies unique ELF structures and all members. */
@@ -45,7 +45,7 @@ static void frame(unsigned keys, int timed) {
     int before_map = timed ? map() : -1, before_x = timed ? x() : -1, before_y = timed ? y() : -1;
     if (timed && before == 8) {
         if (master_choice == 2 && !loss_snapshot_taken &&
-            rd32(battle_addr + layout.result) == 2 && before_map == 19) {
+            rd32(battle_addr + layout.result) == 2 && before_map == master_map) {
             party_snapshot("master_loss_in_battle_before_heal");
             loss_snapshot_taken = 1;
         }
@@ -60,7 +60,7 @@ static void frame(unsigned keys, int timed) {
         int after = mode();
         if (after == 8) {
             if (master_choice == 2 && !loss_snapshot_taken &&
-                rd32(battle_addr + layout.result) == 2 && map() == 19) {
+                rd32(battle_addr + layout.result) == 2 && map() == master_map) {
                 party_snapshot("master_loss_in_battle_before_heal");
                 loss_snapshot_taken = 1;
             }
@@ -178,7 +178,7 @@ static void drive_battle(int line, int *last_kind) {
 }
 static void drive_dialog(int line) {
     if (rd32(phase_addr) == 2) {
-        if (master_choice != 1 || map() != 19 || x() != 7 || y() != 3)
+        if (master_choice != 1 || map() != master_map || x() != 7 || y() != 3)
             fail(line, "dialog choice needs explicit route policy");
         master_choice = 0;
         press(KEY_A); /* YES is the first option; never select by default. */
@@ -381,6 +381,7 @@ int main(int argc, char **argv) {
                 rd8(flags_addr + dest / 8) & (1u << (dest % 8)))
                 fail(line, "Master starting state or crest prerequisite mismatch");
             int before = wardens, last_kind = -1, saw_choice = 0;
+            master_map = a;
             press(1u << line_direction);
             if (map() != a || x() != b || y() != c) fail(line, "Master facing step moved player");
             for (int i = 0; i < 16; i++) step(line, 0, &last_kind);

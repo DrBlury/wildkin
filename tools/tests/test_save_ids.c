@@ -16,7 +16,7 @@ static void checked_load_at(int x, int y, int level, int expected_map, const cha
     sample.player_x = (u8)x;
     sample.player_y = (u8)y;
     sample.level = (u8)level;
-    sample.checksum_v7 = save_checksum(&sample);
+    sample.checksum = save_checksum(&sample);
     memset(sram, 0xFF, sizeof(sram));
     memcpy(sram, &sample, sizeof(sample));
     fresh_game();
@@ -35,7 +35,7 @@ static void test_position_recovery(void)
     save_apply(&sample);
     CHECK(cur_map == MAP_REST && save_position_safe(player.x, player.y, player.level) &&
           flag(FLAG_LEAF_STONE), "post-load safety also handles old bounds directly");
-    sample.checksum_v7 ^= 1;
+    sample.checksum ^= 1;
     memcpy(sram, &sample, sizeof(sample));
     fresh_game();
     CHECK(save_load_from(sram) == 0, "tampered coordinate checksum remains rejected");
@@ -86,39 +86,75 @@ static void test_layout_growth(void)
 
 static void test_v5_load(void)
 {
+    static SaveDataV7 v5;
     fresh_game();
     give_starter();
     flag_set(FLAG_LEAF_STONE);
     field_enter_map(MAP_LAKE, 30, 17, DIR_LEFT);
-    save_capture(&sample);
-    sample.version = 5;
-    sample.size = SAVE_V5_SIZE;
-    sample.checksum = fnv_bytes(&sample, SAVE_V5_SIZE - sizeof(sample.checksum));
+    save_capture_v7(&v5);
+    v5.version = 5;
+    v5.size = SAVE_V5_SIZE;
+    v5.checksum = fnv_bytes(&v5, SAVE_V5_SIZE - sizeof(v5.checksum));
     memset(sram, 0xFF, sizeof(sram));
-    memcpy(sram, &sample, SAVE_V5_SIZE);
+    memcpy(sram, &v5, SAVE_V5_SIZE);
     fresh_game();
     CHECK(save_load_from(sram) == 5 && cur_map == MAP_LAKE && player.x == 30 &&
           flag(FLAG_LEAF_STONE) && party_count == 1,
-          "checksum-verified v5 prefix loads and migrates into v7");
+          "checksum-verified v5 prefix loads and migrates into v8");
 }
 
 static void test_v6_load(void)
 {
+    static SaveDataV7 v6;
     fresh_game();
     give_starter();
     flag_set(FLAG_LEAF_STONE);
     field_enter_map(MAP_LAKE, 30, 17, DIR_LEFT);
-    save_capture(&sample);
-    sample.version = 6;
-    sample.size = (u8 *)&sample.events - (u8 *)&sample;
-    sample.mod_size[6] = 0;
-    sample.checksum_v6 = fnv_bytes(&sample, (u8 *)&sample.checksum_v6 - (u8 *)&sample);
+    save_capture_v7(&v6);
+    v6.version = 6;
+    v6.size = (u8 *)&v6.events - (u8 *)&v6;
+    v6.mod_size[6] = 0;
+    v6.checksum_v6 = fnv_bytes(&v6, (u8 *)&v6.checksum_v6 - (u8 *)&v6);
     memset(sram, 0xFF, sizeof(sram));
-    memcpy(sram, &sample, sample.size);
+    memcpy(sram, &v6, v6.size);
     fresh_game();
     CHECK(save_load_from(sram) == 6 && cur_map == MAP_LAKE && player.x == 30 &&
           flag(FLAG_LEAF_STONE) && party_count == 1 && events.rolled_day == gtime.day,
           "authenticated v6 save migrates while initializing today's events");
+}
+
+static void test_v7_load(void)
+{
+    static SaveDataV7 v7;
+    fresh_game();
+    give_starter();
+    party[0].moves[0] = M_RUNE_SIPHON; /* 129, highest u8 move */
+    party[0].pp[0] = MOVES[M_RUNE_SIPHON].pp;
+    party[0].moves[1] = M_BONK;
+    party[0].pp[1] = MOVES[M_BONK].pp;
+    party[0].moves[2] = MOVE_NONE;
+    party[0].pp[2] = 0;
+    party[0].moves[3] = MOVE_NONE;
+    party[0].pp[3] = 0;
+    Monster stored = monster_make(SP_ZAPPET, 12);
+    stored.moves[0] = M_FORKED_BOLT;
+    stored.moves[1] = MOVE_NONE;
+    stored.moves[2] = MOVE_NONE;
+    stored.moves[3] = MOVE_NONE;
+    storage_add(&stored);
+    flag_set(FLAG_LEAF_STONE);
+    field_enter_map(MAP_LAKE, 30, 17, DIR_LEFT);
+    save_capture_v7(&v7);
+    CHECK(v7.party[0].moves[2] == 0xFF && v7.storage[0].moves[1] == 0xFF,
+          "v7 snapshot stores MOVE_NONE as legacy 0xFF");
+    memset(sram, 0xFF, sizeof(sram));
+    memcpy(sram, &v7, sizeof(v7));
+    fresh_game();
+    CHECK(save_load_from(sram) == 7 && cur_map == MAP_LAKE && player.x == 30 &&
+          party[0].moves[0] == M_RUNE_SIPHON && party[0].moves[1] == M_BONK &&
+          party[0].moves[2] == MOVE_NONE && party[0].moves[3] == MOVE_NONE &&
+          storage[0].moves[0] == M_FORKED_BOLT && storage[0].moves[1] == MOVE_NONE,
+          "v7 u8-move save migrates cleanly to v8 u16 moves (0xFF -> MOVE_NONE)");
 }
 
 static void test_unique_entrance_recovery(void)
@@ -128,7 +164,7 @@ static void test_unique_entrance_recovery(void)
     field_enter_map(MAP_HOME, 5, 8, DIR_UP);
     save_capture(&sample);
     sample.player_x = sample.player_y = 0;
-    sample.checksum_v7 = save_checksum(&sample);
+    sample.checksum = save_checksum(&sample);
     memset(sram, 0xFF, sizeof(sram));
     memcpy(sram, &sample, sizeof(sample));
     fresh_game();
@@ -190,6 +226,7 @@ int main(void)
     test_layout_growth();
     test_v5_load();
     test_v6_load();
+    test_v7_load();
     test_position_recovery();
     test_unique_entrance_recovery();
     test_valid_terrain_positions();

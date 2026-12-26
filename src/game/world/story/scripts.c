@@ -147,8 +147,13 @@ static void story_start_bout(int trainer, int beaten_flag)
     static TrainerTeam team;
     team = team_from(&TRAINERS[trainer], BSCENE_AREA);
     set_battle_scene(MAPS[cur_map].scene);
-    if (trainer >= TR_SORREL_MAPLE && trainer <= TR_SORREL_FINALE)
-        team.species[0] = story_rival_starter();
+    if (trainer >= TR_SORREL_MAPLE && trainer <= TR_SORREL_FINALE) {
+        int sp = story_rival_starter();
+        for (int g = 0; g < 3 && SPECIES[sp].evo_kind == EVO_LEVEL &&
+             team.level[0] >= SPECIES[sp].evo_param; g++)
+            sp = SPECIES[sp].evo_into;
+        team.species[0] = (u8)sp;
+    }
     story_bout_flag = beaten_flag;
     battle_end_hook = story_bout_end;
     battle_start_trainer_team(&team);

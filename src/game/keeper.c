@@ -262,6 +262,9 @@ static void portrait_act(int side, int act, int hold)
     if (act == PA_ENTER || act == PA_RETURN) {
         p->on = 1;
         p->x = (s16)portrait_off_x(side);
+        if (side == SIDE_ENEMY && act == PA_ENTER) sfx_play(SFX_SWING);
+    } else if (act == PA_FLAIR && side == SIDE_ENEMY) {
+        sfx_play(SFX_KEEPER_POSE);
     }
     p->hold = (u8)hold;
 }

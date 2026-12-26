@@ -215,6 +215,7 @@ static void test_screens(void)
     at_stove();
     CHECK(station_faced() == STATION_COOK, "the bakery stove is a kitchen");
     CHECK(station_of_decor(DK_CAULDRON) == STATION_BREW && station_of_decor(DK_ANVIL) == STATION_FORGE &&
+          station_of_decor(DK_FORGE_ANVIL) == STATION_FORGE &&
           station_of_decor(DK_COOKTOP) == STATION_COOK && station_of_decor(DK_BED) < 0, "decor kinds map to stations");
     tap(KEY_A);
     CHECK(dialog_active(), "A on the stove asks to cook");
@@ -243,6 +244,33 @@ static void test_screens(void)
     CHECK(cg.state == CS_LIST && cg.note, "the book alone can't brew");
     tap(KEY_B);
     CHECK(game_mode == MODE_FIELD, "and closes back to the field");
+
+    /* AUD-14: Apothecary cauldron & Forge / Anvil Hall forge anvils */
+    field_enter_map(MAP_APOTHECARY, 6, 4, DIR_UP);
+    settle();
+    CHECK(station_faced() == STATION_BREW, "Apothecary cauldron is reachable and maps to STATION_BREW");
+    tap(KEY_A);
+    run_dialog(200);
+    CHECK(game_mode == MODE_EXT && cg.station == STATION_BREW, "examining Apothecary cauldron opens brewing");
+    tap(KEY_B);
+
+    field_enter_map(MAP_FORGE, 5, 5, DIR_UP);
+    settle();
+    CHECK(station_faced() == STATION_FORGE, "Forge anvil is reachable and maps to STATION_FORGE");
+    tap(KEY_A);
+    run_dialog(200);
+    CHECK(game_mode == MODE_EXT && cg.station == STATION_FORGE, "examining Cindermoor Forge anvil opens forging");
+    tap(KEY_B);
+
+    field_enter_map(MAP_ANVIL_HALL, 8, 10, DIR_UP);
+    settle();
+    CHECK(station_faced() == STATION_FORGE, "Anvil Hall anvil maps to STATION_FORGE");
+
+    /* AUD-21: all ITEM_CROP_* items participate in cooking/processing or bin sale */
+    int crops_ok = 1;
+    for (int it = ITEM_CROP_GLOWBERRY; it <= ITEM_CROP_SNOWPEA; it++)
+        if (ITEMS[it].kind != IK_CROP || farm_value(it) <= 0) crops_ok = 0;
+    CHECK(crops_ok, "every ITEM_CROP_* has a valid IK_CROP kind and shipping/market value");
 }
 
 /* Opens the kitchen on `r` with `batches` of stock, through the intro. */

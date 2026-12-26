@@ -440,10 +440,9 @@ def tiny_draw(img, x, y, s, ink, shadow=None):
     ps = set(pts)
     if shadow is not None:
         for px, py in pts:
-            for dx, dy in ((1, 0), (0, 1), (1, 1)):
-                q = (px + dx, py + dy)
-                if q not in ps:
-                    img.set(q[0], q[1], shadow)
+            q = (px, py + 1)
+            if q not in ps:
+                img.set(q[0], q[1], shadow)
     for px, py in pts:
         img.set(px, py, ink)
 
@@ -651,24 +650,24 @@ BANK9_TYPES = ["HOLLOW", "RELIC", "METAL", "ASTRAL"]
 BANK9_FIRST, BANK9_WHITE = 5, 13
 LABELS = TYPES
 TYPE_COLORS = {            # (fill, dark)
-    "BEAST":  ((21, 19, 13), (11, 9, 6)),
-    "BLAZE":  ((30, 15, 5), (18, 6, 2)),
-    "TIDE":   ((12, 17, 30), (5, 7, 19)),
-    "BLOOM":  ((14, 25, 9), (5, 13, 3)),
-    "SPARK":  ((31, 25, 5), (18, 13, 1)),
-    "FROST":  ((17, 27, 28), (6, 15, 18)),
-    "BRAWL":  ((24, 8, 5), (13, 3, 2)),
-    "VENOM":  ((20, 8, 20), (10, 3, 12)),
-    "STONE":  ((25, 20, 12), (14, 10, 4)),
-    "GALE":   ((19, 20, 30), (9, 10, 20)),
-    "DREAM":  ((31, 12, 19), (18, 4, 10)),
-    "SWARM":  ((20, 23, 4), (10, 12, 1)),
-    "DUSK":   ((12, 9, 17), (5, 3, 8)),
-    "WYRM":   ((14, 8, 30), (6, 2, 17)),
-    "HOLLOW": ((23, 22, 18), (9, 8, 10)),
-    "RELIC":  ((27, 19, 8), (13, 7, 3)),
-    "METAL":  ((18, 21, 24), (7, 8, 12)),
-    "ASTRAL": ((26, 21, 31), (11, 7, 22)),
+    "BEAST":  ((18, 16, 11), (9, 7, 5)),
+    "BLAZE":  ((29, 13, 4), (16, 5, 2)),
+    "TIDE":   ((10, 16, 29), (4, 6, 17)),
+    "BLOOM":  ((12, 23, 8), (4, 12, 3)),
+    "SPARK":  ((28, 20, 2), (15, 10, 1)),
+    "FROST":  ((10, 22, 25), (4, 12, 16)),
+    "BRAWL":  ((23, 7, 4), (12, 3, 2)),
+    "VENOM":  ((19, 7, 19), (9, 3, 11)),
+    "STONE":  ((22, 16, 9), (12, 8, 3)),
+    "GALE":   ((14, 16, 27), (6, 8, 17)),
+    "DREAM":  ((28, 10, 17), (16, 3, 9)),
+    "SWARM":  ((16, 20, 3), (8, 10, 1)),
+    "DUSK":   ((11, 8, 16), (5, 3, 8)),
+    "WYRM":   ((13, 7, 28), (6, 2, 16)),
+    "HOLLOW": ((17, 16, 14), (8, 7, 8)),
+    "RELIC":  ((24, 15, 5), (12, 6, 2)),
+    "METAL":  ((14, 17, 21), (6, 7, 11)),
+    "ASTRAL": ((20, 14, 28), (9, 5, 17)),
 }
 
 TYPE_BANK = []      # 12 or 11
@@ -1457,7 +1456,7 @@ def preview_badges(path):
     for i, img in enumerate(TYPE_BADGES):
         x = 8 + (i % 6) * 38
         y = 8 + (i // 6) * 20
-        pal = BADGE_PAL[0 if TYPE_BANK[i] == 12 else 1]
+        pal = MENU_PAL[0] if TYPE_BANK[i] == 9 else BADGE_PAL[0 if TYPE_BANK[i] == 12 else 1]
         cv.blit(img, pal, x, y)
     # on cream + with white fill on paper
     y = 72

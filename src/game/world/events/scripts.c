@@ -49,6 +49,9 @@ static void scr_caravan(int npc)
     dlg_ask("MERRIWEATHER: Need anything?", choices, NDEC(choices), caravan_answer);
 }
 static int rematch_challenger = NO_TRAINER;
+static int rematch_list[4];
+static int rematch_count;
+static const char *rematch_choices[5];
 static void rematch_finished(int result)
 {
     if (result == BR_WIN && rematch_challenger != NO_TRAINER)
@@ -57,13 +60,27 @@ static void rematch_finished(int result)
 }
 static void rematch_answer(int choice)
 {
-    if (choice || rematch_challenger == NO_TRAINER ||
-        !events_rematch_ready(rematch_challenger)) return;
-    if (party_first_healthy() < 0) { dlg_say("Heal your kin first!"); return; }
+    if (choice < 0 || choice >= rematch_count) {
+        rematch_challenger = NO_TRAINER;
+        return;
+    }
+    int picked = rematch_list[choice];
+    if (picked == NO_TRAINER || !events_rematch_ready(picked)) {
+        rematch_challenger = NO_TRAINER;
+        return;
+    }
+    if (party_first_healthy() < 0) {
+        rematch_challenger = NO_TRAINER;
+        dlg_say("Heal your kin first!");
+        return;
+    }
+    rematch_challenger = picked;
     static TrainerTeam team;
     team = team_from(&TRAINERS[rematch_challenger], BSCENE_AREA);
-    for (int i = 0; i < team.count; i++)
+    for (int i = 0; i < team.count; i++) {
         team.level[i] = (u8)events_rematch_level(rematch_challenger, i);
+        team.species[i] = (u8)battle_grown_species(team.species[i], team.level[i]);
+    }
     set_battle_scene(MAPS[cur_map].scene);
     battle_end_hook = rematch_finished;
     battle_start_trainer_team(&team);
@@ -73,6 +90,7 @@ static void scr_rematch_board(int npc)
     (void)npc;
     dlg_say(events_gazette_line(4));
     rematch_challenger = NO_TRAINER;
+    rematch_count = 0;
     for (int i = 0; i < REMATCH_COUNT; i++) if (events_rematch_ready(REMATCHES[i].trainer)) {
         char line[40];
         str_copy(line, REMATCHES[i].name);
@@ -88,11 +106,16 @@ static void scr_rematch_board(int npc)
             line[length] = 0;
         } else str_put(line, "VALE");
         dlg_say(line);
+        if (rematch_count < 4) {
+            rematch_list[rematch_count] = REMATCHES[i].trainer;
+            rematch_choices[rematch_count] = REMATCHES[i].name;
+            rematch_count++;
+        }
         if (rematch_challenger == NO_TRAINER) rematch_challenger = REMATCHES[i].trainer;
     }
-    if (rematch_challenger != NO_TRAINER) {
-        static const char *const choices[] = { "CHALLENGE", "LATER" };
-        dlg_ask("Challenge the first ready warden?", choices, NDEC(choices), rematch_answer);
+    if (rematch_count > 0) {
+        rematch_choices[rematch_count] = "LATER";
+        dlg_ask("Challenge which ready warden?", rematch_choices, rematch_count + 1, rematch_answer);
     }
 }
 static void scr_festival(int npc)
@@ -132,9 +155,22 @@ static void tourney_end(int result)
     if (result != BR_WIN || !events_active(EV_TOURNEY)) return;
     if (events.tourney_wins >= 3) return;
     events.tourney_wins++;
-    if (events.tourney_wins == 3 && bag[ITEM_TONIC] < 999) {
-        bag_add(ITEM_TONIC, 1);
-        dlg_say("Three wins! Ring prize: TONIC!");
+    if (events.tourney_wins == 3) {
+        int act = events_act();
+        int coins = 500 + act * 250;
+        int tonic = act >= 3 ? ITEM_GRAND_TONIC : ITEM_BIG_TONIC;
+        int bonus = act >= 6 ? ITEM_ASTRAL_SHARD : act >= 3 ? ITEM_METAL_SHARD : ITEM_GLOW_LANTERN;
+        int bonus_qty = act >= 3 ? 1 : 2;
+        money = clampi(money + coins, 0, 9999999);
+        dlg_say("Three wins! The ring honours its champion!");
+        give_item(tonic, 2);
+        give_item(bonus, bonus_qty);
+        char msg[64];
+        str_copy(msg, "Ring purse prize: ");
+        str_put_int(msg, coins);
+        str_put(msg, " coins!");
+        sfx_play(SFX_ITEM);
+        dlg_say(msg);
     }
 }
 static void tourney_answer(int choice)
@@ -144,8 +180,10 @@ static void tourney_answer(int choice)
     static const int challengers[] = { TR_LUCA, TR_MAE, TR_IDA };
     static TrainerTeam team;
     team = team_from(&TRAINERS[challengers[events.tourney_wins]], BSCENE_RING);
-    for (int i = 0; i < team.count; i++)
+    for (int i = 0; i < team.count; i++) {
         team.level[i] = (u8)clampi(team.level[i] + 5, 12 + events_act() * 3, 60);
+        team.species[i] = (u8)battle_grown_species(team.species[i], team.level[i]);
+    }
     battle_end_hook = tourney_end;
     battle_start_trainer_team(&team);
 }

@@ -12,3 +12,4 @@
     MAP_LAKE,
     MAP_CABIN,
     MAP_STATION,
+    MAP_MAPLE_MARKET,

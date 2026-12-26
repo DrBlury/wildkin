@@ -31,53 +31,53 @@
 
 static const char *const BROOK_TRAIL_ROWS[] = {
     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /*  0 */
-    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /*  1 */
-    "PP,,,,,,,,,,,,,,,,,,PPPP,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /*  2 */
-    "PP,,,,,,,,,,,,,,,,,,pppp,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /*  3 */
-    "PP,,,,,,,,,,,,,,,,,,PPPP,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /*  4 */
-    "PP,,,,,,,,,,,,,,,,,,pppp.,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /*  5 */
-    "PP,,,,,,,,,,,,,,,,,,PPPP...,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /*  6 */
-    "PP,,,,,,,,,,,,,,,,,,pppp,,,...,,,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /*  7 */
-    "PP,,,,,mmmmmm,,,,,,,PPPP,,,,,...,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /*  8 */
-    "PP,,,,,mmmmmm,,,,,,,pppp,,,,,,...,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /*  9 */
-    "PP,,,,,mmmmmm,,,,rrrPPPP,,,,,...,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /* 10 */
-    "PP,,,,,mmmmmm,,,,rrrpppp,,,...,,,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /* 11 */
-    "PP,,,,,mmmmmm,,,,rrrPPPP...,,,,,,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /* 12 */
-    "PP,,,,,mmmmmm,,,,rrrpppp,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /* 13 */
-    "PP,,,,,mmmmmm,,,,rrrPPPP,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,mmmmmm,,PP", /* 14 */
-    "PP...................ppp......................................PP", /* 15 */
-    "PP...................PPP......................................PP", /* 16 */
-    "====================pppp========================================", /* 17 */
-    "====================PPPP========================================", /* 18 */
-    "PP............................................................PP", /* 19 */
-    "PP.......==...................==................==............PP", /* 20 */
-    "PPTTTTTT,==,,,,,,,,,,,,,,,,,,,==,,,,,,,,,,,,,,,,==,,,,,,,,,,,,PP", /* 21 */
-    "PPTTTTTT,==,,,,,,,,,,,,,~~~~~~==~~~~~~~~~~,,,,,,==,,,,,,,,,,,,PP", /* 22 */
-    "PPTTTTTT,==,,,,,,,,,,,,,~~~~~~==~~~~~~~~~~,,,,,,==,,,,,,,,,,,,PP", /* 23 */
-    "PPtttttt,==,,,,,,,,,,,,,~~~~~~==~~~~~~~~~~,,,,,,==,,,,,,,,,,,,PP", /* 24 */
-    "PPRRRRRRR==RRRRRRRRRRRRRRRRRRR==R...RRRRRRRRRRRR==RRRRRRRRRRRRPP", /* 25 */
-    "PPRRRRRRR==RRRRRRRRRRRRRRRRRRR==R...RRRRRRRRRRRR==RRRRRRRRRRRRPP", /* 26 */
-    "PP,,,,,,,==,,,,,,,,,,,,,,,,,,,==,,,,TTTTTT,,,,,,==,,,,,,,,,,,,PP", /* 27 */
-    "PP,,,,,,,==,,,,,,,,,,,,,,,,,,,==,,,,TTTTTT,,,,,,==,,,,,,,,,,,,PP", /* 28 */
-    "PP.......==...................==....TTTTTT......==............PP", /* 29 */
-    "PP.......==...................==....tttttt....................PP", /* 30 */
-    "PP............................................................PP", /* 31 */
-    "PP............................................................PP", /* 32 */
-    "PP,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,PP", /* 33 */
+    "PPPPPPPPppppppppppPPPpppppppppppppPppPPppppppppppppppppppPPpPPPP", /*  1 */
+    "PPPPPPPP,,........PPP.............P..PP..................PP.PPPP", /*  2 */
+    "PPPPPPPP,,,,......PPPPPP,,...,,,.PPPPPPPPP....ggggggg....PPPPPPP", /*  3 */
+    "PPPPPPPPPPP,,,,...PPPPPP,,,,,,,,,pPPPPPPPP...gggggggg....PPPPPPP", /*  4 */
+    "PPPPPPPPPPP,,,,,..PPPPPP,,,,,,,,,,pPPPPPppgggggggggg.....PPPPPPP", /*  5 */
+    "PPPPPPppppp,,,,,,.PPPppp.,,,,,,....PPPPP...ggggg==gggg...pppPPPP", /*  6 */
+    "PPpppp.,,,,,,,,,,,PPp.....,,,,,....ppppp........==..ddd.....PPPP", /*  7 */
+    "PP.....,,,,,mmw,,.pp........,,,.....ww..........==..dddd....ppPP", /*  8 */
+    "PP...mmm,,,,wwww=============...====www.......====..dddddd....PP", /*  9 */
+    "PP...mmmmmmmwww==wPPPPPP......wwwww============..===ddddddd...PP", /* 10 */
+    "PP...mmmmmmmww==wwpPPPPP..ry.wwwwwwwww.....,,,,...d==dddddd...PP", /* 11 */
+    "PP...mmmmmmmm==wwwwpPPPp......wwwwwwww,,,,,,,,,,.ddd==dddddd..PP", /* 12 */
+    "PP....mmmmmmm==wwwr.PPP..........wwww..,,,,,,,,...ddd=dddddd..PP", /* 13 */
+    "PP........mmmw=.....PPP..........ywww...,,,,,,.....dd==.......PP", /* 14 */
+    "PP.....ry..mmm==....PPP.......==..........,,,,,.......=..ry...PP", /* 15 */
+    "pp.............=....PPP.......==............=======...........pp", /* 16 */
+    "====================pPP..=======================================", /* 17 */
+    "=====================pp=======================...===============", /* 18 */
+    "PP......==........=========...==..................==..........PP", /* 19 */
+    "PP......==.........======.....==..................==.g.gg.ggg.PP", /* 20 */
+    "PP...TTT==..................~~==.................===gg.gggggg.PP", /* 21 */
+    "PP..TTTT==................~~~~==~~~~~~~~~~~......===gggggggg..PP", /* 22 */
+    "PPTTTTTT==....RRRR........~~~~==~~~~~~~~~~~~..RRR==R..gggggg..PP", /* 23 */
+    "PPTTTTTT==.RRRRRRRR.....~~~~~~==~~~~~~~~~RRRRRRR===RRRggggg...PP", /* 24 */
+    "PPtttTTT===R,,,RRRRR...R~~~~~R==...RR~~~RRRRRRRR===R..ggg.....PP", /* 25 */
+    "PP...ttt===R,,,,RRRR..RRRRRRRR==...RR.......RRR===RRR.........PP", /* 26 */
+    "PP.......==,,,,,,RRR......RRRR==RRRRtt.......R====RR..........PP", /* 27 */
+    "PP.......===,,,,,,....,,,,,,==========ttt..======,.,,,y..P....PP", /* 28 */
+    "PP..PP...======,,,.p============================,,,,,,,.PPPP.PPP", /* 29 */
+    "PP..PPPP.,====================,,,..T=========,,,,,,,,,,PPPPPPPPP", /* 30 */
+    "PP.PPPPPP...y=========,,,,,,,,,,,..ttTTt.....,,,,,,,,,,PPPPPPPPP", /* 31 */
+    "PPPPPPPPP.......PPPPPPPPP,,,,........tt.......,,,,,....ppPPPPPPP", /* 32 */
+    "PPPPPPPPPP.....PPPPPPPPPP......................,,,.......PPPPPPP", /* 33 */
     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /* 34 */
-    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /* 35 */
+    "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp", /* 35 */
 };
 
 static const char *const BROOK_TRAIL_ELEV[] = {
     "0000000000000000000000000000000000000000000000000000000000000000", /*  0 */
     "0000000000000000000000000000000000000000000000000000000000000000", /*  1 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  2 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  3 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  4 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  5 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  6 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  7 */
-    "0000000000000000000000000000000000000000000000000000000000000000", /*  8 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  2 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  3 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  4 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  5 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  6 */
+    "0000000000000000000000000000000000000000001111111111111110000000", /*  7 */
+    "00000000000000000000000000000000000000000000___0^^00___000000000", /*  8 */
     "0000000000000000000000000000000000000000000000000000000000000000", /*  9 */
     "0000000000000000000000000000000000000000000000000000000000000000", /* 10 */
     "0000000000000000000000000000000000000000000000000000000000000000", /* 11 */
@@ -112,12 +112,21 @@ static const ElevFeat BROOK_TRAIL_FEATS[] = {
     EF(HIDDEN, 32, 25, 1, 1),   /* dark hollow: revisit with LIGHT */
 };
 static const DecorPlace BROOK_TRAIL_DECOR[] = {
-    DP(STUMP, 18, 16), DP(STUMP, 25, 16), /* wooded trail pinch */
-    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 58, 16), DP(BRIDGE_H, 29, 17),
-    DP(STUMP, 36, 27), DP(STUMP, 39, 27),
-    DP(BERRY_BUSH, 52, 25), DP(BUSH, 6, 14), DP(BUSH, 55, 21),
-    DP(PEBBLES, 32, 27), DP(CRATE, 24, 22), DP(CAMPFIRE, 53, 11),
-    /* Caravan clearing (51-54, 10-12); outbreak reeds (45-52, 25-26). */
+    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 58, 16), DP(SIGNPOST, 24, 22), DP(STUMP, 18, 16),
+    DP(STUMP, 24, 16), DP(STUMP, 36, 27), DP(STUMP, 39, 27), DP(TENT, 50, 9),
+    DP(CAMPFIRE, 53, 11), DP(CRATE, 54, 10), DP(BARREL, 54, 12), DP(WOODPILE, 49, 12),
+    DP(LANTERN_POST, 24, 15), DP(LANTERN_POST, 38, 15), DP(LANTERN_POST, 6, 15), DP(LANTERN_POST, 56, 15),
+    DP(BENCH, 12, 19), DP(BENCH, 44, 6), DP(STONE_LANTERN, 47, 7), DP(STONE_LANTERN, 50, 7),
+    DP(PICNIC_TABLE, 52, 5), DP(STANDING_STONE, 44, 4), DP(LILY_PADS, 27, 23), DP(LILY_PADS, 36, 23),
+    DP(LILY_PADS, 39, 22), DP(WILD_RIVER_FOAM, 29, 22), DP(BIG_TREE, 9, 13), DP(BIG_TREE, 42, 19),
+    DP(BIG_TREE, 28, 13), DP(LOG, 19, 25), DP(LOG, 41, 24), DP(STUMP, 11, 22),
+    DP(STUMP, 47, 14), DP(BERRY_BUSH, 52, 25), DP(BERRY_BUSH, 17, 7), DP(BERRY_BUSH, 35, 31),
+    DP(BUSH, 6, 14), DP(BUSH, 55, 21), DP(BUSH, 26, 8), DP(BUSH, 33, 29),
+    DP(ROCK, 22, 27), DP(ROCK, 43, 16), DP(BOULDER, 56, 6), DP(FERN, 18, 22),
+    DP(FERN, 36, 20), DP(FERN, 48, 27), DP(MUSHROOMS, 23, 28), DP(MUSHROOMS, 44, 31),
+    DP(MUSHROOMS, 8, 8), DP(PEBBLES, 32, 27), DP(PEBBLES, 21, 20), DP(PEBBLES, 50, 16),
+    DP(SMALL_FLOWERS, 15, 19), DP(SMALL_FLOWERS, 31, 8), DP(SMALL_FLOWERS, 46, 11), DP(FALLEN_LEAVES, 16, 15),
+    DP(FALLEN_LEAVES, 39, 12),
 };
 static const MapObj BROOK_TRAIL_OBJS[] = { OBJ(BERRY, 52, 25, 2) };
 static const WildSlot WILD_BROOK_TRAIL[] = {
@@ -135,41 +144,41 @@ static const WildSlot WILD_BROOK_REEDS[] = {
 
 static const char *const BROOKMILL_ROWS[] = {
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /*  0 */
-    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /*  1 */
-    "TT.................==.................TT", /*  2 */
-    "TT........,,,......==.................TT", /*  3 */
-    "TT.........,,,.....==.................TT", /*  4 */
-    "TT..........,,,....==.................TT", /*  5 */
-    "TT.................==.................TT", /*  6 */
-    "TT..............~~~==~~~~~~~~~........TT", /*  7 */
-    "TT..............~~~==~~~~~~~~~........TT", /*  8 */
-    "TT..............~~~==~~..~~~~~........TT", /*  9 */
-    "TT..............~~~==~~..~~~~~........TT", /* 10 */
-    "TT..............~~~==~~~.~~~~~........TT", /* 11 */
-    "TT...............~~==~~~.~~~~~~.......TT", /* 12 */
-    "TT...............~~==~~~~~~~~~~.......TT", /* 13 */
-    "TT.................==.................TT", /* 14 */
-    "TT.................==.................TT", /* 15 */
-    "TT....................................TT", /* 16 */
+    "TTTTTTTtttttttttttttttttttttttttTTTTttTT", /*  1 */
+    "TTTTTTT............==...........TTTT..TT", /*  2 */
+    "TTTTTTTT..,,.......==...........TTTTTTTT", /*  3 */
+    "TTTTTTTTTT,,,......==...........TTTTTTTT", /*  4 */
+    "TTTTTTTTTTT,,,.....==...........TTTTTTTT", /*  5 */
+    "TTTTTTttttt,,,.....==...........TTTTttTT", /*  6 */
+    "TTtttt...........~~==~~~~..yr...ttTt..TT", /*  7 */
+    "TT.............~~~~==~~~~~~~......t...TT", /*  8 */
+    "TT...........~~~~~~==~...~~~..........TT", /*  9 */
+    "TT...........~~~~~~==~..y~~...........TT", /* 10 */
+    "TT..............~~~==~r..~............TT", /* 11 */
+    "TT........r.....~~~==~~~~~.........ry.TT", /* 12 */
+    "TT.........y......~==...~~............TT", /* 13 */
+    "TT..###..........=======......###.....TT", /* 14 */
+    "TT...==......=====.==..=====..==......TT", /* 15 */
+    "tt...==...====.....==......=====......tt", /* 16 */
     "========================================", /* 17 */
     "========================================", /* 18 */
-    "tt....................................tt", /* 19 */
-    "tt......==.....===.............==.....tt", /* 20 */
-    "tt......==......===............==.....tt", /* 21 */
-    "tt......==.......===...........==.....tt", /* 22 */
-    "tt......==.....................==.....tt", /* 23 */
-    "tt......==.....................==.....tt", /* 24 */
-    "tt......==.....................==.....tt", /* 25 */
-    "tt......==.....................==.....tt", /* 26 */
-    "tt......==.....................==.....tt", /* 27 */
-    "tt......==.....................==.....tt", /* 28 */
-    "tt......==.....................==.....tt", /* 29 */
-    "tt......==.....................==.....tt", /* 30 */
-    "tt....................................tt", /* 31 */
-    "tt....................................tt", /* 32 */
-    "tt....................................tt", /* 33 */
+    "TT....==....====..............==......TT", /* 19 */
+    "TT....==.yr..=====............==......TT", /* 20 */
+    "TT....==..y...=====...........==......TT", /* 21 */
+    "TT....==........====..~~~.....==......TT", /* 22 */
+    "TT....==.........===.~~~~~....==......TT", /* 23 */
+    "TT....==..........==.~~~~~....==....y.TT", /* 24 */
+    "TT....==..........==..........==.....rTT", /* 25 */
+    "TT....==.........===..........==......TT", /* 26 */
+    "TT...###=......=====.........###......TT", /* 27 */
+    "TT.r..=====...==========......===.....TT", /* 28 */
+    "TT..y..==========.===============.....TT", /* 29 */
+    "TT.......=======......===========.....TT", /* 30 */
+    "TTTTTTTT....==........T...............TT", /* 31 */
+    "TTTTTTTt.........TTTTTTT..............TT", /* 32 */
+    "TTTTTTT..........TTTTTTT..............TT", /* 33 */
     "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /* 34 */
-    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /* 35 */
+    "tttttttttttttttttttttttttttttttttttttttt", /* 35 */
 };
 
 static const char *const BROOKMILL_ELEV[] = {
@@ -181,14 +190,14 @@ static const char *const BROOKMILL_ELEV[] = {
     "0000000000000000000110000000000000000000", /*  5 */
     "000000000000000000>11<000000000000000000", /*  6 */
     "0000000000000000000110000000000000000000", /*  7 */
-    "0000000000000000000110000000000000000000", /*  8 */
-    "0000000000000000000110000000000000000000", /*  9 */
-    "0000000000000000000110000000000000000000", /* 10 */
-    "0000000000000000000110000000000000000000", /* 11 */
-    "0000000000000000000110000000000000000000", /* 12 */
-    "0000000000000000000000000000000000000000", /* 13 */
-    "0000000000000000000000000000000000000000", /* 14 */
-    "0000000000000000000000000000000000000000", /* 15 */
+    "0011111111000000000110000000111111111100", /*  8 */
+    "0011111111000000000110000000111111111100", /*  9 */
+    "0011111111000000000110000000111111111100", /* 10 */
+    "0011111111000000000110000000111111111100", /* 11 */
+    "0011111111000000000110000000111111111100", /* 12 */
+    "0011111111000000000^^0000000111111111100", /* 13 */
+    "0011111111000000000000000000111111111100", /* 14 */
+    "00000^^0_000000000000000000000^^00__0000", /* 15 */
     "0000000000000000000000000000000000000000", /* 16 */
     "0000000000000000000000000000000000000000", /* 17 */
     "0000000000000000000000000000000000000000", /* 18 */
@@ -218,11 +227,18 @@ static const Stamp BROOKMILL_STAMPS[] = {
     STAMP(T, HOUSE_RED, 28, 23),  /* door (30,26): rest house */
 };
 static const DecorPlace BROOKMILL_DECOR[] = {
-    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 35, 16), DP(WATERWHEEL, 20, 12),
-    DP(WOODPILE, 27, 19), DP(CART, 34, 22), DP(CRATE, 25, 21),
-    DP(LOG, 23, 21), DP(BARREL, 34, 19), DP(BENCH, 12, 20),
-    DP(LILY_PADS, 22, 9), DP(SIGNPOST, 34, 30),
-    /* Tram depot lot (33-37, 29-32) stays clear until construction. */
+    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 35, 16), DP(SIGNPOST, 34, 30), DP(WATERWHEEL, 20, 12),
+    DP(LILY_PADS, 16, 10), DP(LILY_PADS, 22, 8), DP(LILY_PADS, 25, 11), DP(LILY_PADS, 23, 23),
+    DP(WELL, 16, 22), DP(BENCH, 12, 20), DP(BENCH, 14, 15), DP(BENCH, 24, 16),
+    DP(MARKET_STALL, 9, 21), DP(CRATE, 25, 21), DP(LOG, 21, 21), DP(WOODPILE, 27, 19),
+    DP(CART, 34, 22), DP(BARREL, 34, 19), DP(SACKS, 28, 12), DP(WHEELBARROW, 35, 13),
+    DP(WOODPILE, 34, 26), DP(LAMP, 11, 16), DP(LAMP, 28, 16), DP(LAMP, 3, 26),
+    DP(LAMP, 27, 26), DP(STONE_LANTERN, 18, 14), DP(STONE_LANTERN, 21, 14), DP(FLOWER_POT, 8, 13),
+    DP(FLOWER_POT, 28, 13), DP(FLOWER_POT, 4, 26), DP(FLOWER_POT, 33, 26), DP(PLANTER, 2, 13),
+    DP(PLANTER, 35, 14), DP(SUNFLOWERS, 3, 21), DP(SUNFLOWERS, 36, 22), DP(FENCE, 17, 30),
+    DP(FENCE, 18, 30), DP(FENCE, 19, 30), DP(FENCE_END, 20, 30), DP(BIG_TREE, 9, 6),
+    DP(BIG_TREE, 26, 26), DP(BUSH, 3, 19), DP(BUSH, 36, 19), DP(BUSH, 15, 31),
+    DP(SMALL_FLOWERS, 11, 19), DP(SMALL_FLOWERS, 26, 14), DP(PEBBLES, 13, 28), DP(PEBBLES, 29, 21),
 };
 /* Ground-level rail apron; the guide at (33,28) and the road stay clear. */
 static const char *const BROOKMILL_TRAM_APRON[] = {
@@ -269,8 +285,15 @@ static const char *const COPPER_MINE_ROWS[] = {
 };
 
 static const DecorPlace COPPER_MINE_DECOR[] = {
-    DP(RAILS_H, 10, 8), DP(RAILS_H, 11, 8), DP(RAILS_V, 18, 14),
-    DP(ORE_CART, 23, 8), DP(ORE_PILE, 28, 18), DP(CRATE, 4, 8), DP(SIGNPOST, 8, 17),
+    DP(RAILS_H, 10, 8), DP(RAILS_H, 11, 8), DP(RAILS_H, 12, 8), DP(RAILS_H, 13, 8),
+    DP(RAILS_H, 14, 8), DP(RAILS_H, 15, 8), DP(RAILS_H, 20, 8), DP(RAILS_H, 21, 8),
+    DP(RAILS_H, 22, 8), DP(RAILS_V, 18, 12), DP(RAILS_V, 18, 13), DP(RAILS_V, 18, 14),
+    DP(ORE_CART, 23, 8), DP(ORE_CART, 7, 15), DP(ORE_PILE, 28, 18), DP(ORE_PILE, 6, 6),
+    DP(CRATE, 4, 8), DP(CRATE_STACK, 31, 6), DP(BARREL, 5, 7), DP(BARREL, 30, 17),
+    DP(SACKS, 14, 6), DP(SIGNPOST, 8, 17), DP(LANTERN_POST, 14, 5), DP(LANTERN_POST, 19, 17),
+    DP(CAVE_CRYSTAL, 3, 3), DP(CAVE_CRYSTAL, 32, 3), DP(CAVE_CRYSTAL, 29, 23), DP(AMETHYST, 3, 23),
+    DP(STALAGMITE, 13, 11), DP(STALAGMITE, 22, 11), DP(GLOWCAP, 4, 19), DP(GLOWCAP, 24, 23),
+    DP(ORE_ROCKS, 14, 18), DP(CAMPFIRE, 23, 21),
 };
 static const WildSlot WILD_COPPER_MINE[] = {
     { SP_DIGGET, 25, 15, 18, WHEN_ANY }, { SP_QUARTZLING, 25, 16, 19, WHEN_ANY },
@@ -342,41 +365,80 @@ static const MapPatch COPPERLINE_GATE_PATCHES[] = {
 };
 static const char *const COPPERLINE_ROWS[] = {
     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /*  0 */
-    "pppppppppppppppppppppppppppppppppppppppppppp", /*  1 */
-    "PPPPPPPPPPPP..yy....................PPPPPPPP", /*  2 */
-    "pppppppppppp........................,,,,,,pp", /*  3 */
-    "PPPPPPPPPPPP........................,,,,,,PP", /*  4 */
-    "pppppppppppp..CCCCCCCCCCCCCCCCCCCCC.,,,,,,pp", /*  5 */
-    "PPPPPPPPPPPP..CCCCCCCCCCCCCCCCCCCCC.,,,,,,PP", /*  6 */
-    "pppppppppppp..ccccccccccccccccccccc.,,,,,,pp", /*  7 */
-    "PP............ccccccccccc.ccccccccc.,,,,,,PP", /*  8 */
-    "pp,,,ggggggg,,..dddddddddddddddddd..,,,,,,pp", /*  9 */
-    "PP,gggggggggg,..dddddddddddddddddd..,,,,,,PP", /* 10 */
-    "ppgggggggggggg..dddddddddddddddddd..,,,,,,pp", /* 11 */
-    "PPgggggggggg,,..dddddddddddddddddd..,,,,,,PP", /* 12 */
-    "pp,ggggggg,,,,..dddddddddddddddddd..,,,,,,pp", /* 13 */
-    "PP,,,ggg,,,,,,..dddddddddddddddddd..,,,,,,PP", /* 14 */
-    "pp..................==...............rrr..pp", /* 15 */
-    "PP..................==....................PP", /* 16 */
-    "==================================........pp", /* 17 */
-    "==================================........PP", /* 18 */
-    "pp.yyy..............==..........==........pp", /* 19 */
-    "PP.,,,,,,,,,,,,,TTT.==..........============", /* 20 */
-    "pp.,,,,,,,,,,,,,ttt.==..........============", /* 21 */
-    "PP.,,,,,,,,,,,,,TTT.==,,~~~~,,,,......rr..PP", /* 22 */
-    "pp.,,,,,,,,,,,,,ttt.==,~~~~~~,,,..........pp", /* 23 */
-    "PP.,,,,,,,,,,,,,TTT.==,,~~~~,,,,TT.,,,,,,.PP", /* 24 */
-    "pp.,,,,,,,,,,,,,ttt.==,,,,,,,,,,tt.,,,,,,.pp", /* 25 */
-    "PP.[LLLLLLLLLLL]....==,,,,,,,,,,TT.,,,,,,.PP", /* 26 */
-    "pp.,,,,,,,,,,,,,....==,,,,,,,,,,tt.,,,,,,.pp", /* 27 */
-    "PP.,,,,,,,,,,,,,TTT.==,,,,,,,,,,TT.,,,,,,.PP", /* 28 */
-    "pp.,,,,,,,,,,,,,ttt.==,,,,,,,,,,tt.,,,,,,.pp", /* 29 */
-    "PP.,,,,,,,,,,,,,TTT.==,,,,,,,,,,TT.,,,,,,.PP", /* 30 */
-    "pp.,,,,,,,,,,,,,ttt.==,,,,,,,,,,tt.,,,,,,.pp", /* 31 */
-    "PPPPPPPPPPPPP.......==..............yy....PP", /* 32 */
-    "ppppppppppppp.......==....................pp", /* 33 */
-    "PPPPPPPPPPPPPPPPP=PP==PPPPPPPPPPPPPPPPPPPPPP", /* 34 */
+    "PPPPPPPPpppppppppppppppppppppppppppppPPPpppP", /*  1 */
+    "PPPPPPPP...y.........................PPP...P", /*  2 */
+    "PPPPPPPPP............................PPP...P", /*  3 */
+    "PPPPPPPPPPP..........................PPp=..P", /*  4 */
+    "PPPPPPPPPPPP....CCCCCCCCCCCCCCCCCCC..Pp==pPP", /*  5 */
+    "PPPPPPpppppp....CCCCCCCCCCCCCCCCCCC..p==,,PP", /*  6 */
+    "PPppPp..gg......ccccccc...ccccccccc..,=,,,PP", /*  7 */
+    "PP..p..gggg.....ddddddddd==dddddddd..,=,,.PP", /*  8 */
+    "PP.gggggggg.....dddddddd===dddddddd.,,=,,,PP", /*  9 */
+    "PPgggggggggg....dddddd=====dddddddd,,==,,,PP", /* 10 */
+    "PPgggggggggg....ddddd=====ddddddddd,,=,,,,PP", /* 11 */
+    "PPggggggggg.....dddd====ddddddddddd.,=,,,,PP", /* 12 */
+    "PP.gggggggg.....ddd====dddddddddddd..=.,,.PP", /* 13 */
+    "PP.....gggg.....ddd===ddddddddddddd.==....PP", /* 14 */
+    "PP......ggg........=................=.....PP", /* 15 */
+    "pp.................==.......ry......=.....PP", /* 16 */
+    "============..========.............==.....PP", /* 17 */
+    "=================================.==......PP", /* 18 */
+    "PP...y,,,..........=================.=....pp", /* 19 */
+    "PP....,,,,.........==..........=============", /* 20 */
+    "PP....,,,,,,.......==...............========", /* 21 */
+    "PP..,,,,,,,,,.=======..~~~~~~~.......ry...PP", /* 22 */
+    "PP..,,,,,,,,,,.....==..~~~~~~.............PP", /* 23 */
+    "PP...,,,,..,,......==...~~~~~....T...gg.ggPP", /* 24 */
+    "PP.................===..........TTT.ggggggPP", /* 25 */
+    "PP.................===.,,.......TTTTggggggPP", /* 26 */
+    "PP.............TTT..=.,,,,,,,,TTTTTTggggggPP", /* 27 */
+    "PP..wwwwwwwwwwTTTT..==.,,,,,,,tTTTTTggggggPP", /* 28 */
+    "PP...wwwwwwwTTTTTt..==..,,,,,,,TTtTTT.ggggPP", /* 29 */
+    "PP...wwwwwwwttttt...==..,,,,,,,tt.ttt.ggg.PP", /* 30 */
+    "PP..................==..,,,,,,........ggg.pP", /* 31 */
+    "PP...PPPPPP....tt...==..yr............pp...P", /* 32 */
+    "PPPPPPPPPPP......................PPPP......P", /* 33 */
+    "PPPPPPPPPPPPPPPPP=pp==PPPPPPPPPPPPPPPPPPPPPP", /* 34 */
     "ppppppppppppppppp=====pppppppppppppppppppppp", /* 35 */
+};
+
+static const char *const COPPERLINE_ELEV[] = {
+    "00000000000000111111111111111111111100000000", /*  0 */
+    "00000000000000111111111111111111111100000000", /*  1 */
+    "00000000000000111111111111111111111100000000", /*  2 */
+    "00000000000000111111111111111111111100000000", /*  3 */
+    "00000000000000111111111111111111111100000000", /*  4 */
+    "00000000000000111111111111111111111100000000", /*  5 */
+    "00000000000000111111111111111111111100000000", /*  6 */
+    "00000000000000111111111111111111111100000000", /*  7 */
+    "00000000000000111111111111111111111100000000", /*  8 */
+    "00000000000000111111111111111111111100000000", /*  9 */
+    "00000000000000111111111111111111111100000000", /* 10 */
+    "000000000000001111111111111111111111<0000000", /* 11 */
+    "000000000000001111111111111111111111<0000000", /* 12 */
+    "00000000000000111111111111111111111100000000", /* 13 */
+    "0000000000000000000^^000____00___00000000000", /* 14 */
+    "00000000000000000000000000000000000000000000", /* 15 */
+    "00000000000000000000000000000000000000000000", /* 16 */
+    "00000000000000000000000000000000000000000000", /* 17 */
+    "00000000000000000000000000000000000000000000", /* 18 */
+    "00000000000000000000000000000000000000000000", /* 19 */
+    "00111111111111100000000000000000000000000000", /* 20 */
+    "00111111111111100000000000000000000000000000", /* 21 */
+    "001111111111111<0000000000000000000000000000", /* 22 */
+    "00111111111111100000000000000000000000000000", /* 23 */
+    "00111111111111100000000000000000000000000000", /* 24 */
+    "00111111111111100000000000000000000000000000", /* 25 */
+    "0000_________0000000000000000000000000000000", /* 26 */
+    "00000000000000000000000000000000000000000000", /* 27 */
+    "00000000000000000000000000000000000000000000", /* 28 */
+    "00000000000000000000000000000000000000000000", /* 29 */
+    "00000000000000000000000000000000000000000000", /* 30 */
+    "00000000000000000000000000000000000000000000", /* 31 */
+    "00000000000000000000000000000000000000000000", /* 32 */
+    "00000000000000000000000000000000000000000000", /* 33 */
+    "00000000000000000000000000000000000000000000", /* 34 */
+    "00000000000000000000000000000000000000000000", /* 35 */
 };
 
 static const Stamp COPPERLINE_STAMPS[] = {
@@ -384,24 +446,21 @@ static const Stamp COPPERLINE_STAMPS[] = {
     STAMP(W, CABIN, 23, 4),  /* mine door 25,7 */
 };
 static const DecorPlace COPPERLINE_DECOR[] = {
-    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 23, 33), DP(SIGNPOST, 40, 19),
-    /* the old mine: adit, headframe, rails and the ore yard */
-    DP(MINE_MOUTH, 27, 7), DP(HEADFRAME, 29, 9),
-    DP(RAILS_V, 24, 9), DP(RAILS_V, 24, 10), DP(RAILS_V, 24, 11), DP(RAILS_H, 24, 12),
-    DP(RAILS_H, 25, 12), DP(RAILS_H, 26, 12), DP(RAILS_H, 28, 12), DP(RAILS_H, 29, 12),
-    DP(RAILS_H, 30, 12), DP(RAILS_H, 31, 12), DP(ORE_CART, 27, 12),
-    DP(ORE_PILE, 17, 10), DP(ORE_PILE, 18, 9), DP(ORE_PILE, 32, 14), DP(ORE_PILE, 16, 13),
-    DP(COPPER_ROCK, 33, 9), DP(COPPER_ROCK, 13, 3), DP(COPPER_ROCK, 30, 3), DP(COPPER_ROCK, 21, 3),
-    DP(CRATE, 19, 13), DP(BARREL, 18, 13), DP(CRATE_STACK, 32, 10), DP(LANTERN_POST, 22, 9),
-    DP(WOODPILE, 26, 14),
-    /* the prospectors' camp */
-    DP(TENT, 38, 16), DP(CAMPFIRE, 37, 18), DP(LOG, 39, 18),
-    /* roadside */
-    DP(ROCK, 5, 19), DP(ROCK, 30, 22), DP(BOULDER, 34, 22), DP(STUMP, 12, 16),
-    DP(BUSH, 13, 19), DP(BUSH, 41, 16), DP(BUSH, 26, 32), DP(LOG, 14, 32),
-    DP(SMALL_FLOWERS, 7, 16), DP(SMALL_FLOWERS, 29, 19), DP(PEBBLES, 25, 16), DP(PEBBLES, 18, 20),
-    DP(RAILS_H, 36, 19), DP(RAILS_H, 37, 19), /* tram buffer for plan 10 */
-    DP(PEBBLES, 36, 33), DP(FALLEN_LEAVES, 17, 27), DP(BERRY_BUSH, 3, 32), DP(MUSHROOMS, 34, 33),
+    DP(SIGNPOST, 3, 16), DP(SIGNPOST, 23, 33), DP(SIGNPOST, 40, 19), DP(SIGNPOST, 24, 8),
+    DP(MINE_MOUTH, 27, 7), DP(HEADFRAME, 29, 9), DP(RAILS_V, 24, 9), DP(RAILS_V, 24, 10),
+    DP(RAILS_V, 24, 11), DP(RAILS_H, 24, 12), DP(RAILS_H, 25, 12), DP(RAILS_H, 26, 12),
+    DP(RAILS_H, 28, 12), DP(RAILS_H, 29, 12), DP(RAILS_H, 30, 12), DP(RAILS_H, 31, 12),
+    DP(ORE_CART, 27, 12), DP(ORE_PILE, 17, 10), DP(ORE_PILE, 18, 9), DP(ORE_PILE, 32, 13),
+    DP(ORE_PILE, 16, 12), DP(COPPER_ROCK, 33, 9), DP(COPPER_ROCK, 15, 3), DP(COPPER_ROCK, 30, 3),
+    DP(COPPER_ROCK, 21, 3), DP(CRATE, 18, 12), DP(BARREL, 17, 12), DP(CRATE_STACK, 32, 10),
+    DP(LANTERN_POST, 22, 9), DP(WOODPILE, 26, 13), DP(STONE_LANTERN, 18, 13), DP(STONE_LANTERN, 21, 13),
+    DP(TENT, 38, 15), DP(CAMPFIRE, 37, 17), DP(LOG, 39, 17), DP(RAILS_H, 36, 19),
+    DP(RAILS_H, 37, 19), DP(LILY_PADS, 26, 23), DP(BIG_TREE, 13, 15), DP(BIG_TREE, 30, 24),
+    DP(LANTERN_POST, 17, 30), DP(LANTERN_POST, 33, 17), DP(ROCK, 5, 19), DP(ROCK, 30, 22),
+    DP(BOULDER, 34, 22), DP(STUMP, 11, 16), DP(BUSH, 13, 19), DP(BUSH, 41, 16),
+    DP(BUSH, 25, 32), DP(LOG, 14, 32), DP(BENCH, 23, 21), DP(SMALL_FLOWERS, 7, 16),
+    DP(SMALL_FLOWERS, 29, 19), DP(PEBBLES, 25, 16), DP(PEBBLES, 18, 20), DP(PEBBLES, 36, 33),
+    DP(FALLEN_LEAVES, 17, 27), DP(BERRY_BUSH, 4, 32), DP(MUSHROOMS, 34, 33), DP(FERN, 22, 25),
 };
 
 static const MapObj COPPERLINE_OBJS[] = {
@@ -638,60 +697,55 @@ static const WildSlot WILD_LUMEN[] = {
 
 static const char *const ELDERWOOD_ROWS[] = {
     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPP==PPPPPPPP", /*  0 */
-    "pppppppppppppppppppppppppppppp==pppppppp", /*  1 */
-    "PPPPPPPPPPPPPPffffffTTTTTTTTff==ffPPPPPP", /*  2 */
-    "ppppppppppppppffffffttttttttff==ffpppppp", /*  3 */
-    "PPffffffffffffffffffTTTTTTTTff==ffffffPP", /*  4 */
-    "ppf,,,,,,,,,,fffffffttttttttff==f,,,,,pp", /*  5 */
-    "PPf,,,,,,,,,,fffffffffffffffff==f,,,,,PP", /*  6 */
-    "ppf,,,,,,,,,,fffffffffffffffff==f,,,,,pp", /*  7 */
-    "PPf,,,,,,,,,,fffffffffffffffff==f,,,,,PP", /*  8 */
-    "ppf,,,,,,,,,,ffff===============f,,,,,pp", /*  9 */
-    "PPf,,,,,,,,,,ffff===============f,,,,,PP", /* 10 */
-    "ppf,,,,,,,,,,ffff==ffffffffffffff,,,,,pp", /* 11 */
-    "PPf,,,,,,,,,,ffff==fffTTTTTTfffff,,,,,PP", /* 12 */
-    "ppf,,,,,,,,,,ffff==fffttttttfffff,,,,,pp", /* 13 */
-    "PPf,,,,,,,,,,ffff==fffTTTTTTfffff,,,,,PP", /* 14 */
-    "ppf,,,,,,,,,,ffff==fffttttttffffffffffpp", /* 15 */
-    "PPfffffffffffffff==fffffffffffPPPPPPPPPP", /* 16 */
-    "ppfffffffffffffff==fffffffffffpppppppppp", /* 17 */
-    "PPPPPPPPPPfffffff==fffffffffffffffffffPP", /* 18 */
-    "ppppppppppff..............ffffffffffffpp", /* 19 */
-    "PPffffffffff...........rr.f,,,,,,,,,,,PP", /* 20 */
-    "ppfRRRRRRRff..............f,,,,,,,,,,,pp", /* 21 */
-    "PPfR~~~~~Rffy.............f,,,www,,,,,PP", /* 22 */
-    "ppfR~~~~~Rff..............f,,wwwww,,,,pp", /* 23 */
-    "PPfR~~~~~Rff..............f,,,wwww,,,,PP", /* 24 */
-    "ppfR~~~~~Rff..............f,,,,,,,,,,,pp", /* 25 */
-    "PPfR~~~~~Rff..............f,,,,,,,,,,,PP", /* 26 */
-    "ppfR~~~~~Rff.............rf,,,,,,,,,,,pp", /* 27 */
-    "PPfRRRRRRRff.yy...........f,,,,,,,,,,,PP", /* 28 */
-    "ppffffffffff..............ffffffffffffpp", /* 29 */
-    "PPPPPPPPPPPPPPffffffffffffPPPPPPPPPPPPPP", /* 30 */
-    "ppppppppppppppffffffffffffpppppppppppppp", /* 31 */
+    "PPPPPPPPPPPPppppppppppppppppPp==PPPPPPPP", /*  1 */
+    "PPPPPPPPPPPPffffffTTTTTTTTffPf==PPpPPPPP", /*  2 */
+    "PPPPPPPPPPPPPPPfffTTTTTTTTffPP==PPfppppP", /*  3 */
+    "PPPPPPPPPPPPPPPPffTTTTTTTtffpp==ppff...P", /*  4 */
+    "PPppPPPPppppppppffTTTTtttfffff==f,,,ff.P", /*  5 */
+    "PPffpppp,fffffffffttttffffffff==ffffff.P", /*  6 */
+    "PPfff,,,,,,ffffffffffffffffff==fff,,,,PP", /*  7 */
+    "PPfff,,,,,,,,ffffffffffffff=====,,,,,,PP", /*  8 */
+    "PPfff,,,,,,,,ffffff============ff,,,,,PP", /*  9 */
+    "PPff,,,,,,,,,,ffff===========ffff,,,,,PP", /* 10 */
+    "PPff,,,,,,,,,,fff====ffffTTTfffff,,,,,PP", /* 11 */
+    "PPff,,,,,,,,,,fff===TTTTTTTTfffff,,,,fPP", /* 12 */
+    "PPfff,,,,fff,ffff==fTTTTTTTTfffff,,,ffPP", /* 13 */
+    "PPfff,,,,ffffffff==ftTTtttttfffff,,ffPPP", /* 14 */
+    "PPffff,,fffffffff==fftt....fffffffPPPPPP", /* 15 */
+    "PPffPPPffffffffff==fffff...ffffPPPPPPPPP", /* 16 */
+    "PPffPPPPPffffffff==ffffff.fffffpPPpppPPP", /* 17 */
+    "PPPPPPPPPffffffff==fffffffffffffpp...PPP", /* 18 */
+    "PPPPPPPPPPfffffff===ffffffffffffffff.pPP", /* 19 */
+    "PPppppppppffffff.===..ry..ffffffffffffPP", /* 20 */
+    "PPfffffRRRf.......==........,,,,f,ww,fPP", /* 21 */
+    "PPffRR~~~R...y..............,,,wwwww,,PP", /* 22 */
+    "PPfRRR~~~RR.................f,wwwwww,,PP", /* 23 */
+    "PPfRR~~~~~R................fff,wwwww,,PP", /* 24 */
+    "PPffR~~~~~Rf..............ffff,,,ww,,fPP", /* 25 */
+    "PPffRRR~~Rffff............ffff,,,,,,ffPP", /* 26 */
+    "PPfffffRRRffff.........r..ffffffffffffPP", /* 27 */
+    "PPfffffffffffff...........ffffff,,,,ffPP", /* 28 */
+    "PPfffPPPPPffffff.........fffPPPPPf,fffPP", /* 29 */
+    "PPPPPPPPPPffffffffffffffffffPPPPPPPPPPPP", /* 30 */
+    "PPPPPPPPPPPPPPPfffffffffffffPPPPPPPPPPPP", /* 31 */
     "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /* 32 */
     "pppppppppppppppppppppppppppppppppppppppp", /* 33 */
 };
 
 static const DecorPlace ELDERWOOD_DECOR[] = {
-    DP(SIGNPOST, 29, 2),
-    /* the glade of the Elder */
-    DP(ELDER_TREE, 17, 21), DP(STAG_ALTAR, 14, 25),
-    DP(GLOWCAPS, 13, 20), DP(GLOWCAPS, 24, 22), DP(GLOWCAPS, 12, 27), DP(GLOWCAPS, 21, 29),
-    DP(GLOWCAPS, 16, 24), DP(FERN, 22, 21), DP(FERN, 15, 22), DP(FERN, 23, 26), DP(FERN, 12, 24),
-    DP(SMALL_FLOWERS, 20, 25), DP(SMALL_FLOWERS, 16, 28), DP(STANDING_STONE, 12, 19),
-    DP(STANDING_STONE, 25, 19), DP(STANDING_STONE, 25, 28),
-    /* the grove keeper's camp */
-    DP(TENT, 24, 16), DP(CAMPFIRE, 23, 18), DP(LOG, 26, 18), DP(WOODPILE, 27, 16),
-    /* the old forest */
-    DP(GLOWCAPS, 15, 6), DP(GLOWCAPS, 28, 7), DP(GLOWCAPS, 8, 17), DP(GLOWCAPS, 36, 19),
-    DP(FERN, 14, 4), DP(FERN, 16, 7), DP(FERN, 19, 7), DP(FERN, 29, 12), DP(FERN, 20, 16),
-    DP(FERN, 11, 17), DP(FERN, 27, 19), DP(FERN, 10, 29), DP(FERN, 34, 15), DP(FERN, 3, 17),
-    DP(FERN, 37, 29), DP(FERN, 15, 30),
-    DP(MUSHROOMS, 14, 12), DP(MUSHROOMS, 28, 18), DP(MUSHROOMS, 11, 20), DP(MUSHROOMS, 32, 29),
-    DP(LOG, 14, 16), DP(LOG, 3, 29), DP(STUMP, 16, 3), DP(STUMP, 33, 4), DP(STUMP, 10, 21),
-    DP(BERRY_BUSH, 29, 15), DP(BERRY_BUSH, 2, 20), DP(FALLEN_LEAVES, 21, 11),
-    DP(FALLEN_LEAVES, 25, 10), DP(FALLEN_LEAVES, 13, 13), DP(BOULDER, 34, 2),
+    DP(SIGNPOST, 29, 2), DP(ELDER_TREE, 17, 21), DP(STAG_ALTAR, 14, 25), DP(GLOWCAPS, 13, 20),
+    DP(GLOWCAPS, 24, 22), DP(GLOWCAPS, 12, 27), DP(GLOWCAPS, 21, 29), DP(GLOWCAPS, 16, 24),
+    DP(FERN, 22, 21), DP(FERN, 15, 22), DP(FERN, 23, 26), DP(FERN, 12, 24),
+    DP(SMALL_FLOWERS, 20, 25), DP(SMALL_FLOWERS, 16, 28), DP(STANDING_STONE, 12, 19), DP(STANDING_STONE, 25, 19),
+    DP(STANDING_STONE, 25, 28), DP(TENT, 24, 16), DP(CAMPFIRE, 23, 18), DP(LOG, 26, 18),
+    DP(WOODPILE, 27, 16), DP(GLOWCAPS, 15, 6), DP(GLOWCAPS, 28, 7), DP(GLOWCAPS, 8, 17),
+    DP(GLOWCAPS, 36, 19), DP(FERN, 14, 4), DP(FERN, 16, 7), DP(FERN, 19, 7),
+    DP(FERN, 29, 12), DP(FERN, 20, 16), DP(FERN, 11, 17), DP(FERN, 27, 19),
+    DP(FERN, 10, 29), DP(FERN, 34, 15), DP(FERN, 3, 17), DP(FERN, 37, 29),
+    DP(FERN, 15, 30), DP(MUSHROOMS, 14, 12), DP(MUSHROOMS, 28, 18), DP(MUSHROOMS, 11, 20),
+    DP(MUSHROOMS, 32, 29), DP(LOG, 14, 16), DP(LOG, 3, 29), DP(STUMP, 16, 3),
+    DP(STUMP, 33, 4), DP(STUMP, 10, 21), DP(BERRY_BUSH, 29, 15), DP(BERRY_BUSH, 2, 20),
+    DP(FALLEN_LEAVES, 21, 11), DP(FALLEN_LEAVES, 25, 10), DP(FALLEN_LEAVES, 13, 13), DP(BOULDER, 34, 2),
     DP(CRYSTAL_CLUSTER, 2, 16), DP(LILY_PADS, 5, 24), DP(LILY_PADS, 7, 26),
 };
 
@@ -733,7 +787,9 @@ static const char *const ROOTWOOD_PATH_ROWS[] = {
     "PPPPPPPPPPPPPPPPPPPP",
 };
 static const DecorPlace ROOTWOOD_PATH_DECOR[] = {
-    DP(SIGNPOST, 4, 7), DP(STUMP, 16, 2), DP(MUSHROOMS, 11, 5),
+    DP(SIGNPOST, 4, 7), DP(STUMP, 16, 2), DP(MUSHROOMS, 11, 5), DP(MUSHROOMS, 4, 3),
+    DP(GLOWCAPS, 8, 4), DP(GLOWCAPS, 15, 7), DP(FERN, 6, 6), DP(FERN, 14, 4),
+    DP(SMALL_FLOWERS, 9, 5), DP(FALLEN_LEAVES, 7, 7), DP(FALLEN_LEAVES, 15, 5), DP(ROCK, 7, 2),
 };
 static const MapObj ROOTWOOD_PATH_OBJS[] = {
     OBJ(LADDER, 2, 7, 0), OBJ(LADDER, 17, 3, 0),

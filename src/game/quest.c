@@ -23,17 +23,36 @@ static void quest_validate(void)
 {
 }
 
+static void quest_sfx_stage(int q, int prev, int next)
+{
+    if (game_mode != MODE_FIELD || q == QUEST_FIELD_NOTES || prev == next) return;
+    if (next == 255) sfx_play(SFX_QUEST_DONE);
+    else if (prev == 0 && next > 0) sfx_play(SFX_QUEST_NEW);
+    else if (next > prev) sfx_play(SFX_SPARKLE);
+}
+
 MAYBE_UNUSED static int quest_get(int q);
 MAYBE_UNUSED static int quest_is(int q, int stage) { return quest_get(q) == stage; }
 MAYBE_UNUSED static int quest_between(int q, int a, int b) { int st = quest_get(q); return st >= a && st <= b; }
 MAYBE_UNUSED static void quest_advance_to(int q, int stage)
 {
-    if (q > 0 && q < QUEST_COUNT && stage > quest.stage[q] && quest.stage[q] != 255)
-        quest.stage[q] = (u8)clampi(stage, 0, 255);
+    if (q > 0 && q < QUEST_COUNT && stage > quest.stage[q] && quest.stage[q] != 255) {
+        int prev = quest.stage[q];
+        int next = clampi(stage, 0, 255);
+        quest.stage[q] = (u8)next;
+        quest_sfx_stage(q, prev, next);
+    }
 }
 
 MAYBE_UNUSED static int quest_get(int q) { return q > 0 && q < QUEST_COUNT ? quest.stage[q] : 0; }
-MAYBE_UNUSED static void quest_set(int q, int stage) { if (q > 0 && q < QUEST_COUNT) quest.stage[q] = (u8)stage; }
+MAYBE_UNUSED static void quest_set(int q, int stage)
+{
+    if (q > 0 && q < QUEST_COUNT) {
+        int prev = quest.stage[q];
+        quest.stage[q] = (u8)stage;
+        quest_sfx_stage(q, prev, stage);
+    }
+}
 MAYBE_UNUSED static int quest_done(int q) { return quest_get(q) == 255; }
 
 /* Called only by the A-button tile interaction, never by map entry or movement. */
@@ -70,7 +89,7 @@ static int quest_marker_map(int q)
 static const QuestDef *quest_defs = QUESTS;
 static int quest_def_count = QUEST_COUNT;
 
-#define QLOG_ROWS 7
+#define QLOG_ROWS 6
 
 static struct {
     int state;               /* 0 list, 1 details, 2 field notes */
@@ -105,18 +124,21 @@ static void qlog_header(void)
 {
     char buf[32];
     canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
-    text_draw_col(16, 8, "QUEST LOG", INK_BLUE, INK_BLUE_SH);
+    text_draw_col(16, 7, "QUEST LOG", INK_BLUE, INK_BLUE_SH);
     buf[0] = 0;
     str_put_int(buf, qlog.open);
     str_put(buf, " OPEN  ");
     str_put_int(buf, qlog.count - qlog.open);
     str_put(buf, " DONE");
-    text_draw_right(228, 8, buf);
-    if (qlog.count) {
-        static const char *const CATEGORIES[] = { "SIDE", "MAIN", "PROJECT", "EVENT" };
-        int cat = quest_defs[qlog.ids[qlog.cursor]].category;
-        text_draw_col(16, 20, CATEGORIES[cat < QUEST_CATEGORY_COUNT ? cat : QUEST_SIDE], INK_BLUE, INK_BLUE_SH);
-    }
+    text_draw_right(228, 7, buf);
+}
+
+static void qlog_draw_category(int y)
+{
+    if (!qlog.count) return;
+    static const char *const CATEGORIES[] = { "SIDE", "MAIN", "PROJECT", "EVENT" };
+    int cat = quest_defs[qlog.ids[qlog.cursor]].category;
+    text_draw_col(16, y, CATEGORIES[cat < QUEST_CATEGORY_COUNT ? cat : QUEST_SIDE], INK_BLUE, INK_BLUE_SH);
 }
 
 static void qlog_list_redraw(void)
@@ -125,29 +147,31 @@ static void qlog_list_redraw(void)
     qlog_collect();
     qlog_header();
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
-    text_draw_col(16, 150, "SELECT: FIELD NOTES", INK_BLUE, INK_BLUE_SH);
+    qlog_draw_category(29);
+    if (qlog.count) canvas_fill(16, 43, 208, 1, 6);
+    text_draw_col(16, 140, "SELECT: FIELD NOTES", INK_BLUE, INK_BLUE_SH);
     if (!qlog.count) {
-        text_draw(24, 36, "No quests yet.");
-        text_draw_col(24, 60, "People around the Vale may\nask for your help.", INK_SHADOW, INK_SHADOW);
+        text_draw(24, 48, "No quests yet.");
+        text_draw_col(24, 68, "People around the Vale may\nask for your help.", INK_SHADOW, INK_SHADOW);
         return;
     }
     for (int r = 0; r < QLOG_ROWS && qlog.scroll + r < qlog.count; r++) {
         int k = qlog.scroll + r, q = qlog.ids[k];
-        int y = 30 + r * 16;
+        int y = 47 + r * 15;
         if (k == qlog.cursor) {
-            canvas_glow(14, y - 2, 212, 14);
-            text_draw(15, y - 2, "{");
+            canvas_glow(14, y - 1, 212, 14);
+            text_draw(15, y, "{");
         }
         if (quest_stage_of(q) == 255) {
-            text_draw_col(26, y - 2, quest_defs[q].name, INK_SHADOW, INK_SHADOW);
-            text_draw_col(188, y - 2, "DONE", INK_GREEN, INK_GREEN_SH);
+            text_draw_col(26, y, quest_defs[q].name, INK_SHADOW, INK_SHADOW);
+            text_draw_col(188, y, "DONE", INK_GREEN, INK_GREEN_SH);
         } else {
-            text_draw(26, y - 2, quest_defs[q].name);
-            text_draw_col(188, y - 2, "OPEN", INK_RED, INK_RED_SH);
+            text_draw(26, y, quest_defs[q].name);
+            text_draw_col(188, y, "OPEN", INK_RED, INK_RED_SH);
         }
     }
-    if (qlog.scroll > 0) text_draw_col(214, 22, "^", INK_BLUE, INK_BLUE_SH);
-    if (qlog.scroll + QLOG_ROWS < qlog.count) text_draw_col(214, 144, "}", INK_BLUE, INK_BLUE_SH);
+    if (qlog.scroll > 0) text_draw_col(214, 29, "^", INK_BLUE, INK_BLUE_SH);
+    if (qlog.scroll + QLOG_ROWS < qlog.count) text_draw_col(214, 134, "}", INK_BLUE, INK_BLUE_SH);
 }
 
 static void qlog_detail_redraw(void)
@@ -156,6 +180,7 @@ static void qlog_detail_redraw(void)
     screen_begin(1);
     qlog_header();
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
+    qlog_draw_category(28);
     panel_wide(1);
     dex.content_lines = 0;
     pl_add(PL_HEADER, quest_defs[q].name);
@@ -198,17 +223,19 @@ static void qlog_notes_redraw(void)
     char label[72];
     screen_begin(1);
     canvas_window(0, 0, CANVAS_COLS, 3, WIN_STD);
-    text_draw_col(16, 8, "FIELD NOTES", INK_BLUE, INK_BLUE_SH);
-    text_draw_right(228, 8, "B:QUESTS");
+    text_draw_col(16, 7, "FIELD NOTES", INK_BLUE, INK_BLUE_SH);
+    text_draw_right(228, 7, "B:QUESTS");
     canvas_window(0, 3, CANVAS_COLS, 17, WIN_STD);
-    text_draw_col(16, 20, abilities[ability], INK_BLUE, INK_BLUE_SH);
-    text_draw_right(228, 20, "<  >");
-    if (!count) text_draw_col(24, 48, "No places recorded yet.", INK_SHADOW, INK_SHADOW);
+    text_draw_col(16, 29, abilities[ability], INK_BLUE, INK_BLUE_SH);
+    text_draw_right(224, 29, "<  >");
+    canvas_fill(16, 43, 208, 1, 6);
+    text_draw_col(16, 140, "SELECT: QUEST LOG", INK_BLUE, INK_BLUE_SH);
+    if (!count) text_draw_col(24, 52, "No places recorded yet.", INK_SHADOW, INK_SHADOW);
     for (int i = 0; i < NOTE_COUNT; i++) {
         int map = saga_note_map(i);
         if (saga_note_ability(i) != ability || !saga_note_bit(i, 0)) continue;
         if (row++ < qlog.note_scroll || row > qlog.note_scroll + QLOG_ROWS) continue;
-        int y = 36 + (row - qlog.note_scroll - 1) * 16;
+        int y = 47 + (row - qlog.note_scroll - 1) * 15;
         str_copy(label, MAPS[map].name);
         if (str_len(label) > 18) label[18] = 0; /* leave room for coordinates and status */
         str_put(label, " ("); str_put_int(label, saga_note_x(i));
@@ -218,8 +245,8 @@ static void qlog_notes_redraw(void)
                       saga_note_bit(i, 3) ? INK_GREEN : INK_BLUE,
                       saga_note_bit(i, 3) ? INK_GREEN_SH : INK_BLUE_SH);
     }
-    if (qlog.note_scroll) text_draw_col(214, 22, "^", INK_BLUE, INK_BLUE_SH);
-    if (qlog.note_scroll + QLOG_ROWS < count) text_draw_col(214, 144, "}", INK_BLUE, INK_BLUE_SH);
+    if (qlog.note_scroll) text_draw_col(190, 29, "^", INK_BLUE, INK_BLUE_SH);
+    if (qlog.note_scroll + QLOG_ROWS < count) text_draw_col(214, 134, "}", INK_BLUE, INK_BLUE_SH);
 }
 
 static void qlog_notes_open(void)
@@ -238,7 +265,7 @@ static void qlog_present(void)
 
 static void qlog_close(void)
 {
-    sfx_play(SFX_CANCEL);
+    sfx_play(SFX_MENU_CLOSE);
     panel_enable(0);
     panel_wide(0);
     canvas_clear();
@@ -254,14 +281,14 @@ static void qlog_update(void)
 {
     if (qlog.state == 2) {
         if (key_hit(KEY_B) || key_hit(KEY_SELECT)) {
-            sfx_play(SFX_CANCEL);
+            sfx_play(key_hit(KEY_SELECT) ? SFX_PAGE : SFX_CANCEL);
             qlog.state = 0;
             qlog_list_redraw();
         } else if (key_hit(KEY_LEFT) || key_hit(KEY_RIGHT)) {
             int direction = key_hit(KEY_RIGHT) ? 1 : -1;
             qlog.note_ability = (qlog.note_ability + SAGA_TELEPORT + 1 + direction) % (SAGA_TELEPORT + 1);
             qlog.note_scroll = 0;
-            sfx_play(SFX_CURSOR);
+            sfx_play(SFX_TAB);
             qlog_notes_redraw();
         } else {
             int old = qlog.note_scroll;
@@ -301,10 +328,10 @@ static void qlog_update(void)
     if (key_hit(KEY_B) || key_hit(KEY_START)) {
         qlog_close();
     } else if (key_hit(KEY_SELECT)) {
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_PAGE);
         qlog_notes_open();
     } else if (key_hit(KEY_A) && qlog.count) {
-        sfx_play(SFX_CONFIRM);
+        sfx_play(SFX_PAGE);
         if (qlog.ids[qlog.cursor] == QUEST_FIELD_NOTES) qlog_notes_open();
         else { qlog.state = 1; qlog_detail_redraw(); }
     }

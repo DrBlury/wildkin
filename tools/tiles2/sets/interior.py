@@ -167,7 +167,8 @@ def build():
     S.object('energy_vat', vt[0], frames=vt, period=16, top='X/.', solid='./X', doc='energy vat 1x2')
     dy = [X.dynamo(MT, ['rd1', 'fo', 'fy'], 'k0', f) for f in range(4)]
     S.object('dynamo', dy[0], frames=dy, period=6, doc='dynamo 2x1 (spinning)')
-    S.object('bike_display', X.bike_display(['m0', 'm2'], 'm0', ['sf0', 'sf1', 'sf2'], 'k0'), doc='bike on a stand 2x2')
+    S.object('bike_display', X.bike_display(['rd1', 'fo'], ['m0', 'm1', 'm2'], ['sf0', 'sf1', 'sf2', 'sf3'], 'k0', 'fy'),
+             doc='bike on a stand 2x1')
     S.object('gears', X.gears(MT, 'k0'), doc='gear set')
     S.object('file_cabinet', X.file_cabinet(MT, 'k0'), top='X/.', solid='./X', doc='file cabinet 1x2')
     S.object('volt_banner', DG.banner(['bl0', 'bl1', 'bl2'], ['k1', 'k2', 'k3'], 'fy', 'k0'), solid='./.',

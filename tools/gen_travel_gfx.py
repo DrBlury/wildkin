@@ -1135,82 +1135,82 @@ def wheel_side(img, cx, cy, r, spin):
     for y in range(cy - r - 1, cy + r + 2):
         for x in range(cx - r - 1, cx + r + 2):
             d = math.hypot(x - cx, y - cy)
-            if r - 1.0 <= d <= r + 0.45:
+            if r - 1.0 <= d <= r + 0.35:
                 put(img, x, y, pl('o'))
-            elif r - 2.0 <= d < r - 1.0:
+            elif r - 1.9 <= d < r - 1.0:
                 put(img, x, y, pl('P'))
     for k in range(4):
         a = (k * 0.25 + spin * 0.125) * 2 * math.pi
         for t in (1, 2):
-            put(img, int(round(cx + math.cos(a) * t)), int(round(cy + math.sin(a) * t)), pl('p'))
+            if t < r:
+                put(img, int(round(cx + math.cos(a) * t)), int(round(cy + math.sin(a) * t)), pl('p'))
     put(img, cx, cy, pl('W'))
 
 
 def bike_frame(view, phase):
+    """32x32 compact bicycle matching the 16x16 chibi overworld player."""
     P = gf.parse16
     img = blank(32, 32)
+    bob = 1 if phase else 0
     if view == 'left':
-        # bike: front wheel left, rear right
-        wheel_side(img, 8, 26, 5, phase)
-        wheel_side(img, 24, 26, 5, phase + 1)
-        for (a, b) in [((8, 26), (10, 18)), ((24, 26), (19, 20)), ((19, 20), (11, 20)),
-                       ((24, 26), (15, 26)), ((15, 26), (19, 20)), ((15, 26), (11, 20))]:
+        # compact bicycle: front wheel left (x=10), rear right (x=22), ground at y=29..30
+        wheel_side(img, 10, 26, 4, phase)
+        wheel_side(img, 22, 26, 4, phase + 1)
+        for (a, b) in [((10, 26), (11, 20)), ((22, 26), (19, 22)), ((19, 22), (12, 22)),
+                       ((22, 26), (16, 26)), ((16, 26), (19, 22)), ((16, 26), (12, 22))]:
             line(img, a[0], a[1], b[0], b[1], pl('R'))
-        line(img, 12, 21, 18, 21, pl('r'))
-        for x in range(17, 22):
-            put(img, x, 19, pl('Y'))
-        put(img, 9, 17, pl('W'))
-        put(img, 10, 17, pl('W'))
-        put(img, 8, 17, pl('o'))
-        stamp_rows(img, P(PLAYER['head_left']), 9, 1)
-        stamp_rows(img, P(PLAYER['body_left']), 9, 13)
-        # arm reaching to the bars
-        for (x, y) in [(12, 16), (11, 17), (10, 17)]:
+        line(img, 13, 22, 18, 22, pl('r'))
+        for x in range(17, 21):
+            put(img, x, 21, pl('Y'))
+        put(img, 10, 19, pl('W'))
+        put(img, 11, 19, pl('W'))
+        put(img, 9, 19, pl('o'))
+        stamp_rows(img, P(PLAYER['head_left']), 8, 9 + bob)
+        stamp_rows(img, P(PLAYER['body_left']), 8, 18 + bob)
+        # arm reaching forward to handlebar
+        for (x, y) in [(13, 20 + bob), (12, 20 + bob), (11, 20)]:
             put(img, x, y, pl('j'))
-        put(img, 9, 18, pl('k'))
-        # leg on the near pedal
-        pedal = (15 + (3 if phase else -3), 26 + (-1 if phase else 1))
-        knee = (14 if phase else 13, 21)
-        line(img, 19, 19, knee[0], knee[1], pl('p'))
-        line(img, 18, 19, knee[0] - 1, knee[1], pl('P'))
+        put(img, 10, 20, pl('k'))
+        # pedalling leg
+        pedal = (16 + (2 if phase else -2), 26 + (-1 if phase else 1))
+        knee = (15 if phase else 14, 23)
+        line(img, 18, 21 + bob, knee[0], knee[1], pl('p'))
         line(img, knee[0], knee[1], pedal[0], pedal[1] - 1, pl('P'))
         put(img, pedal[0], pedal[1], pl('o'))
         put(img, pedal[0] - 1, pedal[1], pl('o'))
     else:
         down = view == 'down'
         wx = 14
-        # wheel (seen end-on)
-        for y in range(23, 32):
+        # compact wheel seen end-on (ground at y=30)
+        for y in range(23, 31):
             put(img, wx, y, pl('o'))
             put(img, wx + 3, y, pl('o'))
             put(img, wx + 1, y, pl('P'))
             put(img, wx + 2, y, pl('p' if (y + phase) % 3 else 'P'))
-        put(img, wx + 1, 31, pl('o'))
-        put(img, wx + 2, 31, pl('o'))
+        put(img, wx + 1, 30, pl('o'))
+        put(img, wx + 2, 30, pl('o'))
         if down:
-            stamp_rows(img, P(PLAYER['head_down']), 8, 2)
-            stamp_rows(img, P(PLAYER['body_down']), 8, 14)
+            stamp_rows(img, P(PLAYER['head_down']), 8, 9 + bob)
+            stamp_rows(img, P(PLAYER['body_down']), 8, 18 + bob)
         else:
-            stamp_rows(img, P(PLAYER['head_up']), 8, 2)
-            stamp_rows(img, P(PLAYER['body_up']), 8, 14)
-        # handlebar across (in front when facing down, hidden behind the back when up)
-        bar_y = 20 if down else 15
-        for x in range(6, 26):
-            if not down and 8 <= x <= 23:
+            stamp_rows(img, P(PLAYER['head_up']), 8, 9 + bob)
+            stamp_rows(img, P(PLAYER['body_up']), 8, 18 + bob)
+        bar_y = 21 + bob if down else 19 + bob
+        for x in range(8, 24):
+            if not down and 10 <= x <= 21:
                 continue
-            put(img, x, bar_y, pl('W') if 8 <= x <= 23 else pl('P'))
-        put(img, 5, bar_y, pl('o'))
-        put(img, 26, bar_y, pl('o'))
+            put(img, x, bar_y, pl('W') if 10 <= x <= 21 else pl('P'))
+        put(img, 7, bar_y, pl('o'))
+        put(img, 24, bar_y, pl('o'))
         if down:
-            put(img, 7, bar_y - 1, pl('k'))
-            put(img, 24, bar_y - 1, pl('k'))
-            for y in range(20, 24):
+            put(img, 9, bar_y, pl('k'))
+            put(img, 22, bar_y, pl('k'))
+            for y in range(bar_y + 1, 25):
                 put(img, 15, y, pl('R'))
                 put(img, 16, y, pl('r'))
-        # legs pedalling on both sides
         up_l = phase == 0
-        for side, (lx, up) in enumerate(((11, up_l), (19, not up_l))):
-            y0, y1 = 20, (23 if up else 26)
+        for (lx, up) in ((11, up_l), (19, not up_l)):
+            y0, y1 = 22 + bob, (24 + bob if up else 27)
             for y in range(y0, y1):
                 put(img, lx, y, pl('p'))
                 put(img, lx + 1, y, pl('P'))
@@ -1218,7 +1218,7 @@ def bike_frame(view, phase):
             put(img, lx + 1, y1, pl('o'))
         if not down:
             for x in range(13, 19):
-                put(img, x, 20, pl('Y'))
+                put(img, x, 22 + bob, pl('Y'))
     outline(img, pl('o'))
     return img
 

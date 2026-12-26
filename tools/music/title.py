@@ -33,15 +33,15 @@ PAD_L = pad(LOOP, voices=2, center=62)
 
 TIMP = "o2 [d16]16 | a4 a4 a4 [a16]4 | L " + bass(LOOP, "half", low=38)
 
-song("TITLE", "WILDKIN", tempo=8, chords=LOOP, channels=[
+song("TITLE", "WILDKIN", tempo=8, chords=LOOP, level=0.94, channels=[
     ch("lead", "trumpet", MELODY, vol=100, gate=7, check=True),
-    ch("horn", "horn", HORN, vol=54, gate=7),
-    ch("bass", "tuba", bass(INTRO, "whole", low=38) + " L " + bass(LOOP, "rf4", low=38), vol=84, gate=6),
-    ch("harp", "harp", "r1 | r1 | L " + arp(LOOP, "0123", step=12, center=67), vol=46, gate=8),
-    ch("pad", "strings", PAD_I[0] + " L " + PAD_L[0], vol=44, gate=8),
-    ch("pad2", "strings", PAD_I[1] + " L " + PAD_L[1], vol=40, gate=8),
-    ch("timpani", "timpani", TIMP, vol=86, gate=8),
+    ch("horn", "horn", HORN, vol=62, gate=7),
+    ch("bass", "tuba", bass(INTRO, "whole", low=38) + " L " + bass(LOOP, "rf4", low=38), vol=88, gate=6),
+    ch("harp", "harp", "r1 | r1 | L " + arp(LOOP, "0123", step=12, center=67), vol=50, gate=8),
+    ch("pad", "strings", PAD_I[0] + " L " + PAD_L[0], vol=50, gate=8),
+    ch("pad2", "strings", PAD_I[1] + " L " + PAD_L[1], vol=46, gate=8),
+    ch("timpani", "timpani", TIMP, vol=68, gate=8),
     ch("drums", "drums", grid(16, 1, C="................") + grid(16, 1, S="............xxXX") + " L " +
        grid(16, 1, C="x...............", S="....x.......x.o.") +
-       grid(16, 15, K="x.......x.......", S="....x..o....x.oo"), vol=100),
+       grid(16, 15, K="x.......x.......", S="....x..o....x.oo"), vol=90),
 ])

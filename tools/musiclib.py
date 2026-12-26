@@ -188,7 +188,8 @@ def additive(partials, peak=118):
 
 def pulse(duty, peak=112):
     hi = rnd(WAVE_LEN * duty)
-    return [peak if i < hi else -peak for i in range(WAVE_LEN)]
+    raw = [1.0 - duty if i < hi else -duty for i in range(WAVE_LEN)]
+    return normalize(raw, peak)
 
 
 def quantize4(vals):
@@ -417,9 +418,9 @@ def instr(name, src, kind=MK_WAVE, vol=1.0, a=0, d=0, s=1.0, f=0, r=4, vib=None,
 def _instruments():
     # chip leads
     instr("square", "square", vol=0.62, a=0, d=10, s=0.8, r=3, vib=(22, 14, 6))
-    instr("pulse", "pulse25", vol=0.62, a=0, d=10, s=0.78, r=3, vib=(22, 14, 6))
-    instr("thin", "pulse12", vol=0.62, a=0, d=8, s=0.75, r=3, vib=(24, 12, 6))
-    instr("chip_arp", "pulse12", vol=0.5, a=0, d=6, s=0.55, r=2)
+    instr("pulse", "pulse25", vol=0.72, a=0, d=10, s=0.78, r=3, vib=(22, 14, 6))
+    instr("thin", "pulse12", vol=0.78, a=0, d=8, s=0.75, r=3, vib=(24, 12, 6))
+    instr("chip_arp", "pulse12", vol=0.65, a=0, d=6, s=0.55, r=2)
     instr("blip", "square", vol=0.5, a=0, d=4, s=0.0, r=2)
     instr("saw_lead", "soft_saw", vol=0.6, a=1, d=14, s=0.8, r=4, vib=(20, 16, 6))
     # soft leads

@@ -1,9 +1,9 @@
 /*
- * Music checks: every song compiles to streams the sequencer can play for
- * two full passes, the title, field and bout themes start where they
- * should (and are audible), bouts hand the field song back, and the
- * MUSIC option silences the mix. The host runs the same sequencer and
- * mixer as the cartridge (game_frame -> music_host_frame).
+ * Music & audio checks: every song compiles to streams the sequencer can
+ * play for two full passes with zero clipping, the title, field, biome,
+ * workshop, evolution and bout themes start where they should (and are
+ * audible), bouts hand the field song back, procedural monster cries work
+ * across species and modes, and the MUSIC / SOUND options silence cleanly.
  */
 #include "harness.h"
 
@@ -39,15 +39,20 @@ int main(void)
     CHECK(rms > 4.0, "the title theme is audible");
     printf("  title rms %.1f\n", rms);
 
-    /* every song keeps playing through two passes (loops) or ends (jingles) */
+    /* every song keeps playing through two passes (loops) with all channels alive, audible, and zero clipping */
     int songs_ok = 1;
+    int clip_ok = 1;
     for (int s = SONG_NONE + 1; s < SONG_COUNT; s++) {
         music_play_now(s);
         int frames = MUS_FRAMES[s] * 2 + 30;
         double sum = 0;
+        int clips = 0;
         for (int f = 0; f < frames; f++) {
             const s8 *out = music_host_frame();
-            for (int i = 0; i < MUS_MIX_LEN; i++) sum += (double)out[i] * out[i];
+            for (int i = 0; i < MUS_MIX_LEN; i++) {
+                sum += (double)out[i] * out[i];
+                if (out[i] >= 127 || out[i] <= -128) clips++;
+            }
         }
         int alive = 0;
         for (int c = 0; c < MUS_SONGS[s].count; c++)
@@ -58,8 +63,13 @@ int main(void)
             printf("  %s: song %d, %d of %d channels alive, rms %.1f\n", MUS_IDENTS[s], mus.song, alive,
                    MUS_SONGS[s].count, r);
         }
+        if (clips > 0) {
+            clip_ok = 0;
+            printf("  %s: %d clipped samples\n", MUS_IDENTS[s], clips);
+        }
     }
     CHECK(songs_ok, "every song loops through two passes with all channels alive and audible");
+    CHECK(clip_ok, "every song renders with zero clipped samples");
 
     /* the song for each kind of map */
     CHECK(music_song_for_map(MAP_TOWN) == SONG_VILLAGE, "Maple Village plays the village theme");
@@ -69,6 +79,21 @@ int main(void)
     CHECK(music_song_for_map(MAP_LUMEN_HEARTH) == SONG_HEARTH, "every Hearth Hall plays the hearth theme");
     CHECK(music_song_for_map(MAP_GLIMMER_1) == SONG_CAVE, "caves play the cave theme");
     CHECK(music_song_for_map(MAP_LANTERN_CRYPT) == SONG_CAVE, "crypts play the cave theme");
+    CHECK(music_song_for_map(MAP_LUMEN) == SONG_CITY, "Lumen City plays the city theme");
+    CHECK(music_song_for_map(MAP_PORT_BRINE) == SONG_COAST, "Port Brine plays the coast theme");
+    CHECK(music_song_for_map(MAP_SEA_ROUTE) == SONG_COAST, "Sea Route plays the coast theme");
+    CHECK(music_song_for_map(MAP_FROSTHOLLOW) == SONG_SNOW, "Frosthollow plays the snow theme");
+    CHECK(music_song_for_map(MAP_DUSKMERE) == SONG_GRIM, "Duskmere plays the grim theme");
+    CHECK(music_song_for_map(MAP_CINDERMOOR) == SONG_GRIM, "Cindermoor plays the grim theme");
+    CHECK(music_song_for_map(MAP_DREAMSPIRE) == SONG_DREAM, "Dreamspire plays the dream theme");
+    CHECK(music_song_for_map(MAP_MIRROR_HALL) == SONG_DREAM, "Mirror Hall plays the dream theme");
+    CHECK(music_song_for_map(MAP_SAFFRON_DUNES) == SONG_DESERT, "Saffron Dunes plays the desert theme");
+    CHECK(music_song_for_map(MAP_SUNWELL) == SONG_DESERT, "Sunwell plays the desert theme");
+    CHECK(music_song_for_map(MAP_ROOTCOIL_JUNGLE) == SONG_JUNGLE, "Rootcoil Jungle plays the jungle theme");
+    CHECK(music_song_for_map(MAP_CANOPY_HEARTH) == SONG_JUNGLE, "Canopy Hearth plays the jungle theme");
+    CHECK(music_song_for_map(MAP_WILLOW_ACRE) == SONG_FARM, "Willow Acre plays the farm theme");
+    CHECK(music_song_for_map(MAP_FARMHOUSE) == SONG_FARM, "Farmhouse plays the farm theme");
+    CHECK(music_song_for_map(MAP_RESONANCE_WORKS) == SONG_WORKSHOP, "Resonance Works plays the workshop theme");
     int all_ok = 1;
     for (int m = 0; m < MAP_COUNT; m++) {
         int s = music_song_for_map(m);
@@ -98,15 +123,39 @@ int main(void)
     music_rms(40);
     CHECK(mus.song == SONG_ROUTE, "closing the bout brings the route theme back");
 
+    music_battle_cue(BCUE_START_WARDEN);
+    step(0);
+    CHECK(mus.song == SONG_WARDEN, "a warden bout plays the warden theme");
     music_battle_cue(BCUE_START_MASTER);
     step(0);
     CHECK(mus.song == SONG_MASTER, "a Hall Master bout plays the master theme");
+    music_battle_cue(BCUE_START_LEGEND);
+    step(0);
+    CHECK(mus.song == SONG_LEGEND, "a legend bout plays the legend theme");
     music_battle_cue(BCUE_RUN);
     music_rms(40);
     CHECK(mus.song == SONG_NONE, "running away fades the music out");
     music_battle_cue(BCUE_END);
     music_rms(4);
     CHECK(mus.song == SONG_ROUTE, "and the field song comes back after the bout");
+
+    /* procedural species monster cries: every species plays and finishes cleanly across all modes */
+    int cries_ok = 1;
+    for (int sp = 0; sp < SP_COUNT; sp++) {
+        for (int mode = 0; mode <= CRY_FIERCE; mode++) {
+            sfx_stop_all();
+            sfx_play_cry(sp, mode);
+            if (!sfx_busy()) cries_ok = 0;
+            int n = 0;
+            while (sfx_busy() && n < 200) {
+                sfx_update();
+                n++;
+            }
+            if (n == 0 || n >= 200) cries_ok = 0;
+        }
+    }
+    CHECK(cries_ok && sfx_species_info != 0, "all species procedural cries play and finish cleanly");
+    sfx_stop_all();
 
     /* the MUSIC option */
     opt.music = 0;

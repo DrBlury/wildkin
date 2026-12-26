@@ -68,7 +68,7 @@ def build():
     S.section('ground')
     road = T.bricks(['rd0', 'rd1', 'rd2', 'rd3'], bw=8, bh=4)
     S.tile('road', road, doc='brick street')
-    pave = T.bricks(['pv2', 'pv2', 'pv3', 'pv4'], bw=16, bh=8)
+    pave = T.bricks(['pv1', 'pv2', 'pv3', 'pv4'], bw=16, bh=8)
     S.tile('pavement', pave, group='pavement', weight=4, doc='slab pavement')
     S.tile('pavement_b', T.flagstones(['pv1', 'pv2', 'pv3', 'pv4'], seed=2), group='pavement', weight=1,
            doc='flagged plaza')
@@ -77,7 +77,7 @@ def build():
     S.section('autotiles')
     kit.path(S, 'sidewalk', pave, road, 'pv4', 'pv0', 'pv1', 'road', 'pavement over the street (curb edge)',
              seed=1, E=3.0, amp=0.0, R=1.0)
-    kit.path(S, 'lawn_bed', grass, pave, 'g1', 'pv0', 'g4', 'pavement', 'lawn inset in the pavement', seed=2,
+    kit.path(S, 'lawn_bed', grass, pave, 'g1', 'pv1', 'g4', 'pavement', 'lawn inset in the pavement', seed=2,
              E=3.0, amp=0.0, R=2.0)
     kit.water(S, CANAL, pave, 'pv0', 'pv1', 'pavement', name='canal', deep=False,
               doc='canal with a stone embankment')

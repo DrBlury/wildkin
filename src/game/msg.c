@@ -119,6 +119,7 @@ static void msg_update(void)
         msg.timer++;
         if (msg.mode != MSGM_AUTO) msg_draw_arrow((msg.timer >> 4) & 1);
         if (key_hit(KEY_A) || key_hit(KEY_B) || (msg.mode == MSGM_AUTO && msg.timer > msg.hold)) {
+            if (key_hit(KEY_A) || key_hit(KEY_B)) sfx_play(SFX_PAGE);
             msg_clear_text();
             msg.state = MSG_TYPING;
         }
@@ -127,7 +128,10 @@ static void msg_update(void)
         msg.timer++;
         if (msg.mode == MSGM_WAIT) msg_draw_arrow((msg.timer >> 4) & 1);
         if (key_hit(KEY_A) || key_hit(KEY_B) || (msg.mode == MSGM_AUTO && msg.timer > msg.hold)) {
-            if (msg.mode == MSGM_WAIT) msg_draw_arrow(0);
+            if (msg.mode == MSGM_WAIT) {
+                if (key_hit(KEY_A) || key_hit(KEY_B)) sfx_play(SFX_CURSOR);
+                msg_draw_arrow(0);
+            }
             msg.state = MSG_DONE;
         }
         break;
@@ -191,9 +195,18 @@ static int choice_update(void)
     int old = choice.cursor;
     if (key_rep(KEY_UP)) choice.cursor = (choice.cursor + choice.count - 1) % choice.count;
     if (key_rep(KEY_DOWN)) choice.cursor = (choice.cursor + 1) % choice.count;
-    if (old != choice.cursor) choice_draw_cursor();
-    if (key_hit(KEY_A)) return choice.cursor;
-    if (key_hit(KEY_B)) return -2;
+    if (old != choice.cursor) {
+        sfx_play(SFX_CURSOR);
+        choice_draw_cursor();
+    }
+    if (key_hit(KEY_A)) {
+        sfx_play(SFX_CONFIRM);
+        return choice.cursor;
+    }
+    if (key_hit(KEY_B)) {
+        sfx_play(SFX_CANCEL);
+        return -2;
+    }
     return -1;
 }
 
@@ -277,6 +290,7 @@ static void dialog_pop(void)
 }
 
 static const char *const YES_NO[] = { "YES", "NO" };
+static int dialog_on_field(void);
 
 /* Drives the queue; returns 1 while dialog is still running. */
 static int dialog_update(void)
@@ -314,10 +328,12 @@ static int dialog_update(void)
             int n = s->choice_count;
             choice_close();
             dialog_pop();
+            if (!dialog_count) canvas_clear_cells(0, MSG_BOX_ROW, CANVAS_COLS, 6);
             /* B picks the last option ("NO"/"CANCEL") */
             if (c == -2) c = n - 1;
             if (fn) fn(c);
-            if (!dialog_count) canvas_clear_cells(0, MSG_BOX_ROW, CANVAS_COLS, 6);
+            if (!dialog_count && dialog_on_field())
+                canvas_clear_cells(0, MSG_BOX_ROW, CANVAS_COLS, 6);
             continue;
         }
     }

@@ -16,3 +16,4 @@
     { MAP_LAKE, 36, 16, "MIRROR LAKE\fField station: follow the path north." },
     { MAP_LAKE, 28, 7, "ALMANAC FIELD STATION\fDR. VASS. Please do not tap on the heartglass." },
     { MAP_WOOD, 16, 5, "HOLLOW ROOT\fThe old stump hides a path. The Volt Crest opens the roots." },
+    { MAP_TOWN, 18, 32, "SOUTH DELL MARKET LOT\fReserved for Maple's Vale Guild Market Hall; regional goods once built." },

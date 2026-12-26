@@ -179,10 +179,6 @@ static void scr_saga_telegraph(int npc)
 { (void)npc; saga_bind(); if (quest_is(QUEST_VALE_COURIER, 3)) saga_courier_step(3, "CLERK: The hamlets need wires. Take my reply to Reedwick."); else dlg_say("CLERK: Letters still travel, even with the wires down."); }
 static void scr_saga_pilgrim(int npc)
 { (void)npc; saga_bind(); if (quest_is(QUEST_VALE_COURIER, 11)) saga_courier_step(11, "PILGRIM: Elspeth is my sister. Take her this letter; I'll follow you home."); else dlg_say("PILGRIM: The road through the mist leads back to family."); }
-static void scr_saga_audra(int npc)
-{ (void)npc; saga_bind(); if (quest_is(QUEST_VALE_COURIER, 9)) saga_courier_step(9, "AUDRA: A sealed letter for Maud. Please take it to the Waychapel."); else dlg_say("AUDRA: Keep your papers safe on the March road."); }
-static void scr_saga_maud(int npc)
-{ (void)npc; saga_bind(); if (quest_is(QUEST_VALE_COURIER, 10)) saga_courier_step(10, "MAUD: The pilgrim at Mistfen's rest house knows this name. Find him."); else dlg_say("MAUD: Letters reach places voices cannot."); }
 /* Survey from the actual day/night wild slots on each region's maps. */
 static const u8 saga_survey_maps[6][5] = {
     { MAP_BROOKMILL_TRAIL, MAP_COPPERLINE, MAP_LUMEN, MAP_COPPER_MINE, MAP_NONE },

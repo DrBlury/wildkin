@@ -8,7 +8,7 @@
  * is on the BG3 top layer: instead, every grass cell someone overlaps gets
  * a 16x16 sprite of the cell's *front* blades, sorted with the people just
  * in front of whoever stands in that cell. So only the lower part of an
- * actor hides behind ragged blade tips, whatever their size (people 16x32,
+ * actor hides behind ragged blade tips, whatever their size (people 16x16,
  * kin 32x32, the bike) and mid-step, and the cell above never cuts
  * through a head.
  *
@@ -75,9 +75,11 @@ static int grass_kind_of(u16 v)
 
 static int grass_cell_kind(int x, int y)
 {
-    if (x < 0 || y < 0 || x >= map_w || y >= map_h) return -1;
-    if (!(cell_attr(x, y) & A_GRASS)) return -1;
-    return grass_kind_of(map_cells[y * map_w + x]);
+    if ((unsigned)x >= (unsigned)map_w || (unsigned)y >= (unsigned)map_h) return -1;
+    u16 v = map_cells[y * map_w + x];
+    if (v >= CELL_PATH) return -1;
+    if (!(terrain_attr(map_tileset, v) & A_GRASS)) return -1;
+    return grass_kind_of(v);
 }
 
 static const GrassDef *grass_def(int kind) { return &grass.set->defs[kind / GRASS_VARIANTS]; }
@@ -148,27 +150,45 @@ static int grass_wind_frame(const GrassDef *d)
     return field_anim_frame / d->period % GRASS_WIND;
 }
 
-/* Shadow tiles: a w x 16 sprite (w 16 or 32) with a dithered ellipse
- * (colour 1) around (w / 2, 14.5); phase flips the checker. */
-static void shadow_build(u32 *dst, int w, int rx4, int phase)
-{
-    static const u8 BAYER[4][4] = { { 0, 8, 2, 10 }, { 12, 4, 14, 6 }, { 3, 11, 1, 9 }, { 15, 7, 13, 5 } };
-    int tw = w / 8;
-    for (int t = 0; t < tw * 2; t++)
-        for (int y = 0; y < 8; y++) {
-            u32 row = 0;
-            for (int x = 0; x < 8; x++) {
-                int px = (t % tw) * 8 + x, py = (t / tw) * 8 + y;
-                /* in quarter pixels: ((dx / rx)^2 + (dy / 2.25)^2) scaled by 256 */
-                int dx = (px * 4 + 2) - w * 2, dy = (py * 4 + 2) - 58;
-                int r = dx * dx * 256 / (rx4 * rx4) + dy * dy * 256 / (9 * 9);
-                if (r > 256) continue;
-                int thr = r < 110 ? 12 : 7;   /* denser in the middle */
-                if (BAYER[py & 3][(px + phase) & 3] < thr) row |= 1u << (x * 4);
-            }
-            dst[t * 8 + y] = row;
-        }
-}
+/* Precomputed compact pixel-art oval shadow tiles (16x16 actor, 32x16 kin;
+ * colour 1 outline, 2 checker phases for subtle dithered edges). */
+static const u32 SHADOW_ACTOR_TILES[2][4 * 8] = {
+    {
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0x11010000u, 0x11111000u, 0x10100000u,
+        0, 0, 0, 0, 0, 0x00001011u, 0x00011111u, 0x00000101u,
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0x11100000u, 0x11101000u, 0x11010000u,
+        0, 0, 0, 0, 0, 0x00000111u, 0x00010111u, 0x00001011u,
+    },
+};
+
+static const u32 SHADOW_KIN_TILES[2][8 * 8] = {
+    {
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0x00000000u, 0x10000000u, 0x10000000u, 0x00000000u,
+        0, 0, 0, 0, 0x11110100u, 0x11111111u, 0x11111111u, 0x11110100u,
+        0, 0, 0, 0, 0x00101111u, 0x11111111u, 0x11111111u, 0x00101111u,
+        0, 0, 0, 0, 0x00000000u, 0x00000001u, 0x00000001u, 0x00000000u,
+    },
+    {
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0x00000000u, 0x00000000u, 0x10000000u, 0x00000000u,
+        0, 0, 0, 0, 0x11111000u, 0x11111110u, 0x11111111u, 0x11101000u,
+        0, 0, 0, 0, 0x00011111u, 0x01111111u, 0x11111111u, 0x00010111u,
+        0, 0, 0, 0, 0x00000000u, 0x00000000u, 0x00000001u, 0x00000000u,
+    },
+};
 
 /* Vblank: sprite tiles for the wind frame, the rustles, the shadows and
  * the palettes. */
@@ -179,8 +199,8 @@ static void grass_present(void)
     grass.last_frame = frame_count;
     if (grass.dirty)
         for (int p = 0; p < 2; p++) {
-            shadow_build(VRAM_OBJ_TILES + OT_SHADOW(p) * 8, 16, 22, p);
-            shadow_build(VRAM_OBJ_TILES + OT_SHADOW_KIN(p) * 8, 32, 38, p);
+            copy32(VRAM_OBJ_TILES + OT_SHADOW(p) * 8, SHADOW_ACTOR_TILES[p], 4 * 8);
+            copy32(VRAM_OBJ_TILES + OT_SHADOW_KIN(p) * 8, SHADOW_KIN_TILES[p], 8 * 8);
         }
     if (!grass.set) {
         grass.dirty = 0;
@@ -223,15 +243,21 @@ static void grass_present(void)
  * Called by field_draw_sprites before sorting; returns the new count. */
 static int grass_push_sprites(FieldSprite *list, int n, int max)
 {
+    int actors = n;
     /* shadows under everyone on open ground */
-    for (int i = 0, actors = n; i < actors && n < max; i++) {
+    for (int i = 0; i < actors && n < max; i++) {
         const FieldSprite *s = &list[i];
         if (s->kind != 0 && s->kind != 1) continue;
         int fx = floor_div16(s->x + 8), fy = floor_div16(s->y + 12);
-        if (fx < 0 || fy < 0 || fx >= map_w || fy >= map_h) continue;
+        if ((unsigned)fx >= (unsigned)map_w || (unsigned)fy >= (unsigned)map_h) continue;
         /* on a bridge deck (elev.c) the shadow falls on the deck, above its layer */
         int deck = s->prio == 1 && ec_walkable(EV_COVER(elev_at(fx, fy)));
-        if (!deck && ((cell_attr(fx, fy) & A_WATER) || grass_cell_kind(fx, fy) >= 0)) continue;
+        if (!deck) {
+            u16 mc = map_cells[fy * map_w + fx];
+            int ta = terrain_attr(map_tileset, mc);
+            if ((ta & A_WATER) || ((ta & A_GRASS) && grass_kind_of(mc) >= 0)) continue;
+            if (map_decor[fy * map_w + fx] && (cell_attr(fx, fy) & A_WATER)) continue;
+        }
         int ph = (s->x + s->y) & 1;
         if (s->kind == 0)
             list[n++] = (FieldSprite){ s->y - 1, s->x, 4, OT_SHADOW(ph), OBANK_PLAYER, 0, 1, SQ16, s->prio };
@@ -243,9 +269,9 @@ static int grass_push_sprites(FieldSprite *list, int n, int max)
     for (int i = 0; i < GRASS_RUSTLE_MAX; i++)
         if (rustle[i].active && ++rustle[i].t >= GRASS_RUSTLE_TIME) rustle[i].active = 0;
     s16 cx[GRASS_OVER_MAX], cy[GRASS_OVER_MAX];
-    u8 cp[GRASS_OVER_MAX];
+    u8 cp[GRASS_OVER_MAX], ckind[GRASS_OVER_MAX];
     int nc = 0;
-    for (int i = 0; i < n; i++) {
+    for (int i = 0; i < actors; i++) {
         const FieldSprite *s = &list[i];
         if (s->kind != 0 && s->kind != 1) continue;
         if (s->a >> 16) continue;   /* hopping, surfing: above the grass */
@@ -254,7 +280,8 @@ static int grass_push_sprites(FieldSprite *list, int n, int max)
         int ytop = floor_div16(s->y), ybot = floor_div16(s->y + 15);
         for (int y = ytop; y <= ybot; y++)
             for (int x = floor_div16(x0); x <= floor_div16(x1); x++) {
-                if (grass_cell_kind(x, y) < 0) continue;
+                int kind = grass_cell_kind(x, y);
+                if (kind < 0) continue;
                 /* up on a deck over the grass (elev.c): no blades over them */
                 if (s->prio == 1 && ec_walkable(EV_COVER(elev_at(x, y)))) continue;
                 int dup = -1;
@@ -266,12 +293,13 @@ static int grass_push_sprites(FieldSprite *list, int n, int max)
                     cx[nc] = (s16)x;
                     cy[nc] = (s16)y;
                     cp[nc] = s->prio == 1;
+                    ckind[nc] = (u8)kind;
                     nc++;
                 }
             }
     }
     for (int k = 0; k < nc && n < max; k++) {
-        int kind = grass_cell_kind(cx[k], cy[k]);
+        int kind = ckind[k];
         int r = grass_rustle_at(cx[k], cy[k]);
         int tile = r >= 0 ? OT_GRASS_RUSTLE(r) + 4 : OT_GRASS_IDLE(kind);
         int bank = grass.obank[grass_def(kind)->bank];

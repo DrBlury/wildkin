@@ -518,7 +518,7 @@ static int craft_use_food(int item, int slot)
         put_tier(msg, tier);
         sfx_play(SFX_LEVEL_UP);
         dlg_say(msg);
-        u8 moves[4];
+        u16 moves[4];
         int n = learnset_at(k->species, k->level, moves);
         for (int i = 0; i < n; i++) learn_begin(slot, moves[i]);
         int into = monster_level_evolution(k);
@@ -740,14 +740,14 @@ static void cg_list_redraw(void)
         str_put(buf, ": what will you ");
         str_put(buf, STATION_VERB[cg.station]);
         str_put(buf, "?");
-        text_draw_col(12, 8, buf, INK_BLUE, INK_BLUE_SH);
+        text_draw_col(12, 7, buf, INK_BLUE, INK_BLUE_SH);
     } else {
-        text_draw(8, 8, "<");
+        text_draw(8, 7, "<");
         for (int s = 0; s < CRAFT_STATIONS; s++) {
-            if (s == cg.tab) text_draw_col(22 + s * 72, 8, STATION_NAMES[s], INK_BLUE, INK_BLUE_SH);
-            else text_draw(22 + s * 72, 8, STATION_NAMES[s]);
+            if (s == cg.tab) text_draw_col(22 + s * 72, 7, STATION_NAMES[s], INK_BLUE, INK_BLUE_SH);
+            else text_draw(22 + s * 72, 7, STATION_NAMES[s]);
         }
-        text_draw(224, 8, ">");
+        text_draw(224, 7, ">");
     }
     /* the list */
     canvas_window(0, 3, 15, 12, WIN_STD);
@@ -758,7 +758,7 @@ static void cg_list_redraw(void)
         else if (recipe_batches(r) > 0) text_draw_col(18, y, ITEMS[RECIPES[r].result].name, INK_GREEN, INK_GREEN_SH);
         else text_draw(18, y, ITEMS[RECIPES[r].result].name);
     }
-    if (cg.scroll > 0) text_draw_col(104, 22, "^", INK_BLUE, INK_BLUE_SH);
+    if (cg.scroll > 0) text_draw_col(104, 28, "^", INK_BLUE, INK_BLUE_SH);
     if (cg.scroll + CG_ROWS < cg.count) text_draw_col(104, 104, "}", INK_BLUE, INK_BLUE_SH);
     /* the recipe */
     canvas_window(15, 3, 15, 12, WIN_STD);
@@ -1027,7 +1027,7 @@ static void cook_update(void)
             int pts = cg.t > 300 ? 0 : cook_toss_points(cg.needle / 16, cg.zone, cg.zone_w);
             cg.score += pts;
             cg_label(pts == 25 ? CSP_LBL_PERFECT : pts ? CSP_LBL_GOOD : CSP_LBL_MISS, pts ? CB_LABEL : CB_BAD);
-            sfx_play(pts == 25 ? SFX_PERFECT : pts ? SFX_SWING : SFX_MISS);
+            sfx_play(pts == 25 ? SFX_PERFECT : pts ? SFX_SIZZLE : SFX_MISS);
             if (pts) cg_burst(116, 100, 4, (int)rng_range(4));
             cg.flip_t = 32;
         }
@@ -1040,7 +1040,7 @@ static void cook_update(void)
             int d = (o - cg.stir_oct + 8) % 8;
             if (d <= 2) cg.stir_acc += d;
             else if (d >= 6) cg.stir_acc -= 8 - d;
-            if ((absi(cg.stir_acc) & 7) == 0) sfx_play(SFX_RUSTLE);
+            if ((absi(cg.stir_acc) & 7) == 0) sfx_play(SFX_SIZZLE);
             cook_gauge_draw();
         }
         cg.stir_oct = o;
@@ -1145,12 +1145,16 @@ static void brew_update(void)
         if (absi(cg.heat / 256 - cg.band) <= BREW_BAND) cg.inband++;
         brew_gauge_draw();
         brew_liquid_colour();
-        if (cg.heat > 60 * 256 && !(cg.t & 7)) cg_burst(96 + (int)rng_range(40), 92, 1, 0);
+        if (cg.heat > 60 * 256 && !(cg.t & 7)) {
+            cg_burst(96 + (int)rng_range(40), 92, 1, 0);
+            if ((cg.t & 31) == 0) sfx_play(SFX_BUBBLE);
+        }
         if (cg.t >= BREW_FRAMES) {
             cg.heat_pts = brew_heat_points(cg.inband, BREW_FRAMES);
             cg.score += cg.heat_pts;
             cg_label(cg.heat_pts >= 60 ? CSP_LBL_GREAT : cg.heat_pts >= 30 ? CSP_LBL_OK : CSP_LBL_MISS,
                      cg.heat_pts >= 30 ? CB_LABEL : CB_BAD);
+            sfx_play(cg.heat_pts >= 30 ? SFX_BUBBLE : SFX_MISS);
             cg.phase = 1;
             cg.bub_t = 0;
             cg.bub_cycles = 0;
@@ -1171,7 +1175,7 @@ static void brew_update(void)
                 sfx_play(SFX_MISS);
             }
         }
-        if (cg.bub_t == BREW_PEAK + 1) sfx_play(SFX_SPLASH);
+        if (cg.bub_t == BREW_PEAK + 1) sfx_play(SFX_BUBBLE);
         if (key_hit(KEY_A)) {
             cg.bub_pts = brew_bubble_points(cg.bub_t);
             cg.score += cg.bub_pts;
@@ -1248,7 +1252,7 @@ static void forge_update(void)
                 cg.mark_state[best] = pts ? MK_HIT : MK_MISS;
                 cg.score += pts;
                 cg_label(bd <= 3 ? CSP_LBL_PERFECT : pts ? CSP_LBL_GOOD : CSP_LBL_MISS, pts ? CB_LABEL : CB_BAD);
-                sfx_play(bd <= 3 ? SFX_METAL : pts ? SFX_HIT : SFX_HIT_LIGHT);
+                sfx_play(bd <= 3 ? SFX_ANVIL : pts ? SFX_METAL : SFX_HIT_LIGHT);
                 if (pts) cg_burst(112, 92, bd <= 3 ? 8 : 4, 0);
             } else {
                 cg.score -= 5;                      /* a stray swing */
@@ -1261,6 +1265,7 @@ static void forge_update(void)
             if (cg.mark_state[i] == MK_WAIT && cg.t > forge_mark_time(i) + 12) {
                 cg.mark_state[i] = MK_MISS;
                 cg_label(CSP_LBL_MISS, CB_BAD);
+                sfx_play(SFX_MISS);
             }
             open += cg.mark_state[i] == MK_WAIT;
         }
@@ -1268,7 +1273,7 @@ static void forge_update(void)
             cg.phase = 1;
             cg.quench_t = 0;
             forge_gauge_draw();
-            sfx_play(SFX_SPLASH);
+            sfx_play(SFX_SIZZLE);
         }
         return;
     }
@@ -1521,7 +1526,7 @@ static int station_of_decor(int kind)
     switch (kind) {
     case DK_STOVE: case DK_BRICK_OVEN: case DK_CAMPFIRE: case DK_COOKTOP: return STATION_COOK;
     case DK_CAULDRON: return STATION_BREW;
-    case DK_ANVIL: return STATION_FORGE;
+    case DK_ANVIL: case DK_FORGE_ANVIL: return STATION_FORGE;
     default: return -1;
     }
 }

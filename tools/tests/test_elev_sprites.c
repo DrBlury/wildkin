@@ -149,7 +149,7 @@ static int entries_of(const Track *t, int *out)
 {
     int wx = t->a->x * 16 + t->a->ox, wy = t->a->y * 16 + t->a->oy, lift = actor_lift(t->a);
     int ex = (wx - (t->wide ? 8 : 0) - cam_x) & 511;
-    int by = (wy - cam_y - 16 - lift) & 255, sy = (wy - cam_y) & 255;
+    int by = (wy - cam_y - (t->wide ? 16 : PERSON_Y_OFF) - lift) & 255, sy = (wy - cam_y) & 255;
     out[0] = out[1] = -1;
     for (int i = 0; i < 128; i++) {
         int x, y, w, h;
@@ -157,7 +157,7 @@ static int entries_of(const Track *t, int *out)
         const u16 *o = &oam_shadow[i * 4];
         int tile = o[2] & 1023, oy = o[0] & 255;
         if ((o[1] & 511) != ex) continue;
-        if (out[0] < 0 && oy == by && (t->wide ? w == 32 && h == 32 : w == 16 && h == 32) &&
+        if (out[0] < 0 && oy == by && (t->wide ? w == 32 && h == 32 : w == 16 && h == 16) &&
             (t->tile < 0 || tile == t->tile))
             out[0] = i;
         else if (out[1] < 0 && oy == sy &&
@@ -188,7 +188,7 @@ static void draw_compose(Actor *const *rain, int nr)
     oam_begin();
     field_draw_sprites();
     for (int k = 0; k < nr; k++)
-        spr_push(rain[k]->x * 16 + rain[k]->ox - cam_x, rain[k]->y * 16 + rain[k]->oy - cam_y - 14,
+        spr_push(rain[k]->x * 16 + rain[k]->ox - cam_x, rain[k]->y * 16 + rain[k]->oy - cam_y - 4,
                  OT_EMOTE + EMOTE_RAIN * 4, SQ16, OBANK_EMOTE, 1, 0);
     oam_end();
     field_render_view();

@@ -110,6 +110,18 @@ static int a3_cam_zoom = 256;    /* 8.8 punch-in about (A3_FOCUS_X, A3_FOCUS_Y) 
 
 static int a3_cam_moved(void) { return a3_cam_x || a3_cam_y || a3_cam_zoom != 256; }
 
+/* Audio-synced camera sway / shock cue for dramatic 3D moments. */
+static void a3_cam_sway(int dx, int dy)
+{
+    a3_cam_x += dx;
+    a3_cam_y += dy;
+}
+
+static void a3_sfx_cue(int sfx)
+{
+    if (sfx > SFX_NONE) sfx_play(sfx);
+}
+
 /* ---------------- world ---------------- */
 
 static int w3_scale(int z)
@@ -289,44 +301,73 @@ static int a3_matrix(int kind, int sx, int sy, int rot)
 static int a3_affine(int sx, int sy, int rot) { return a3_matrix(0, sx, sy, rot); }
 static int a3_affine_flat(int sx, int sy, int rot) { return a3_matrix(1, sx, sy, rot); }
 
-/* ---------------- the back layer ---------------- */
+/* ---------------- the back layer & GBA scanline budget ---------------- */
 
-#define A3_BACK_MAX 40
+#define A3_BACK_MAX 52
 EWRAM_BSS static u16 a3_back[A3_BACK_MAX][3];   /* OAM attributes 0..2 */
+EWRAM_BSS static u8 a3_front_cyc[SCREEN_HEIGHT]; /* front OBJ cycles/line >> 2 (ceil) */
 static int a3_back_n, a3_layer_back;
 static int a3_defer_back;        /* set by battle_draw: it flushes after the battlers */
+
+static void a3_cyc_reset(void)
+{
+    for (int y = 0; y < SCREEN_HEIGHT; y++) a3_front_cyc[y] = 0;
+}
 
 static void a3_back_begin(void) { a3_layer_back = 1; }
 static void a3_back_end(void) { a3_layer_back = 0; }
 
 /*
- * Push a particle sprite (SQ16 or SQ32, priority 1; aff < 0 = plain, dbl =
- * double-size box centred on the same point), or queue it while the back
- * layer is open. The attributes are built here directly (the particles
- * are the bulk of a busy frame's sprites).
+ * Push a particle/rune sprite (any GBA OBJ shape; aff < 0 = plain, dbl =
+ * double-size box centred on the same point), or queue it in a3_back when
+ * the back layer is open, when prio >= 2 (behind prio-1 battlers), or when
+ * pushing in front would exceed the GBA's 1210-cycle/scanline OBJ budget
+ * before the battlers are reached in OAM.
  */
-static void a3_push(int x, int y, int tile, int shape, int bank, int flags, int aff, int dbl)
+static void a3_push_raw(int x, int y, int tile, int shape, int bank, int prio, int flags, int aff, int dbl)
 {
-    int w = shape == SQ32 ? 32 : 16;
-    u16 a0, a1 = (u16)(shape == SQ32 ? ATTR1_SIZE(2) : ATTR1_SIZE(1));
+    u16 a0 = 0, a1 = 0;
+    int size = spr_shape_bits(shape, &a0, &a1);
+    int w = shape == TALL16x32 ? 16 : size;
+    int h = shape == WIDE32x16 ? 16 : size;
     if (aff >= 0) {
         if (dbl) {
             x -= w >> 1;
-            y -= w >> 1;
+            y -= h >> 1;
             w <<= 1;
+            h <<= 1;
         }
-        a0 = (u16)(ATTR0_AFFINE | (dbl ? ATTR0_DOUBLE : 0));
+        a0 |= (u16)(ATTR0_AFFINE | (dbl ? ATTR0_DOUBLE : 0));
         a1 |= (u16)((aff & 31) << 9);
     } else {
-        a0 = 0;
         a1 |= (u16)(flags & (ATTR1_HFLIP | ATTR1_VFLIP));
     }
-    if (x <= -w || x >= SCREEN_WIDTH || y <= -w || y >= SCREEN_HEIGHT) return;
+    if (x <= -w || x >= SCREEN_WIDTH || y <= -h || y >= SCREEN_HEIGHT) return;
     a0 |= (u16)((y & 0xFF) | (flags & ATTR0_BLEND));
+    if (flags & SPR_MOSAIC) a0 |= ATTR0_MOSAIC;
     a1 |= (u16)(x & 0x1FF);
-    u16 a2 = (u16)(tile | ATTR2_PRIO(1) | ATTR2_BANK(bank));
+    u16 a2 = (u16)(tile | ATTR2_PRIO(prio) | ATTR2_BANK(bank));
+    int back = a3_layer_back || (a3_defer_back && prio >= 2);
+    int cost_q = ((aff >= 0 ? (10 + 2 * w) : w) + 3) >> 2;
+    if (!back && a3_defer_back) {
+        /* Reserve scanline headroom for battlers (2x266=532 in 1v1, 4x266=1064 in 2v2) + HUD */
+        int cap_q = battle.pair ? 34 : 145;
+        for (int dy = 0; dy < h; dy++) {
+            int ly = (y + dy) & 255;
+            if (ly < SCREEN_HEIGHT && a3_front_cyc[ly] + cost_q > cap_q) {
+                back = 1;
+                break;
+            }
+        }
+        if (!back) {
+            for (int dy = 0; dy < h; dy++) {
+                int ly = (y + dy) & 255;
+                if (ly < SCREEN_HEIGHT) a3_front_cyc[ly] = (u8)(a3_front_cyc[ly] + cost_q);
+            }
+        }
+    }
     u16 *o;
-    if (a3_layer_back) {
+    if (back) {
         if (a3_back_n >= A3_BACK_MAX) return;
         o = a3_back[a3_back_n++];
     } else {
@@ -336,6 +377,11 @@ static void a3_push(int x, int y, int tile, int shape, int bank, int flags, int 
     o[0] = a0;
     o[1] = a1;
     o[2] = a2;
+}
+
+static void a3_push(int x, int y, int tile, int shape, int bank, int flags, int aff, int dbl)
+{
+    a3_push_raw(x, y, tile, shape, bank, 1, flags, aff, dbl);
 }
 
 static void a3_flush_back(void)
@@ -370,7 +416,7 @@ static void a3_cam_line(int y, int *hx, int *vy)
 static void a3_cam_battler(int side, int *x, int *y, int *sx, int *sy)
 {
     if (!a3_cam_moved()) return;
-    int s = side == SIDE_ENEMY ? 179 : 256;
+    int s = (side & 1) ? 179 : 256;
     int fx = *x + 32, fy = *y + 64;
     a3_cam_apply(&fx, &fy, s);
     *sx = (*sx * a3_cam_zoom) >> 8;

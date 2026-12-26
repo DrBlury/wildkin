@@ -989,17 +989,25 @@ def slash_pts(a, b, bow):
 
 def fx_slash():
     cv = Canvas(16, 16)
-    pts = slash_pts((14.2, 1.2), (1.4, 14.4), -2.2)
-    stroke(cv, pts, lambda s: 4.2 * sinp(s) ** 0.75, SLASH_LV)
-    fx_outline(cv, 3)
+    pts = slash_pts((14.8, 1.0), (1.0, 14.8), -3.2)
+    stroke(cv, pts, lambda s: 3.4 * sinp(s) ** 0.95 + 0.4, [(0.38, 6), (0.72, 5), (1.0, 4)])
+    # razor inner glint & trailing micro-sparks
+    for (x, y, c) in [(12, 2, 9), (10, 4, 6), (4, 10, 6), (2, 12, 9), (6, 4, 8), (11, 9, 8)]:
+        if cv.get(x, y) is None or c == 6:
+            cv.set(x, y, c)
+    fx_outline(cv, 2, skip=(8, 9))
     return cv
 
 
 def fx_cross():
     cv = Canvas(16, 16)
-    stroke(cv, slash_pts((14.0, 1.5), (1.5, 14.0), -1.2), lambda s: 3.4 * sinp(s) ** 0.7, SLASH_LV)
-    stroke(cv, slash_pts((1.5, 1.5), (14.0, 14.0), 1.2), lambda s: 3.4 * sinp(s) ** 0.7, SLASH_LV)
-    fx_outline(cv, 3)
+    stroke(cv, slash_pts((14.6, 1.2), (1.2, 14.6), -1.8), lambda s: 2.9 * sinp(s) ** 0.85 + 0.3, SLASH_LV)
+    stroke(cv, slash_pts((1.2, 1.2), (14.6, 14.6), 1.8), lambda s: 2.9 * sinp(s) ** 0.85 + 0.3, SLASH_LV)
+    for (x, y) in [(7, 7), (8, 7), (7, 8), (8, 8)]:
+        cv.set(x, y, 6)
+    for (x, y) in [(7, 5), (8, 10), (5, 7), (10, 8)]:
+        cv.set(x, y, 9)
+    fx_outline(cv, 2, skip=(9,))
     return cv
 
 
@@ -1101,16 +1109,18 @@ def fx_bubble():
             px, py = x + 0.5 - cx, y + 0.5 - cy
             d = math.hypot(px, py)
             if d <= R:
-                if d > R - 1.0:
-                    cv.set(x, y, 3)
-                elif d > R - 2.0 and px + py > 1.5:
-                    cv.set(x, y, 4)
+                if d > R - 1.1:
+                    cv.set(x, y, 3 if px + py > 0 else 4)
+                elif d > R - 2.3:
+                    cv.set(x, y, 8 if px + py > 1.8 else 4 if px + py < -1.0 else 3)
                 else:
-                    cv.set(x, y, 5)
+                    cv.set(x, y, 5 if (x + y) % 2 == 0 and d > 2.2 else 4)
+    # crisp glossy crescent + iridescent bottom reflection
     for (x, y) in [(3, 6), (3, 5), (4, 4), (5, 3), (6, 3), (4, 5)]:
         cv.set(x, y, 6)
-    for (x, y) in [(11, 10), (10, 11)]:
-        cv.set(x, y, 6)
+    for (x, y) in [(10, 11), (11, 10), (11, 9)]:
+        cv.set(x, y, 9)
+    cv.set(11, 11, 6)
     fx_outline(cv, 2)
     return cv
 
@@ -1246,9 +1256,15 @@ def fx_spark_b():
 
 def fx_bolt():
     cv = Canvas(16, 16)
-    pts = [(4.5, -4.0), (11.0, 4.0), (4.5, 12.0), (11.0, 20.0)]
-    stroke(cv, pts, lambda s: 4.4, [(0.3, 6), (0.62, 5), (1.0, 4)], wrap="y")
-    fx_outline(cv, 2, wrap="y")
+    pts = [(5.2, -3.5), (11.8, 3.8), (4.2, 11.2), (11.2, 19.5)]
+    stroke(cv, pts, lambda s: 2.7, [(0.38, 6), (0.72, 5), (1.0, 4)], wrap="y")
+    # crisp side forks for electric crackle
+    stroke(cv, [(11.5, 3.8), (14.8, 6.2)], lambda s: 1.3 * (1 - 0.5 * s), [(0.5, 9), (1.0, 8)], only_empty=True)
+    stroke(cv, [(4.5, 11.2), (1.2, 13.6)], lambda s: 1.3 * (1 - 0.5 * s), [(0.5, 9), (1.0, 8)], only_empty=True)
+    fx_outline(cv, 2, wrap="y", skip=(8, 9))
+    for (x, y) in [(2, 3), (14, 12)]:
+        if cv.get(x, y) is None:
+            cv.set(x, y, 9)
     return cv
 
 
@@ -1288,17 +1304,23 @@ def fx_pebble():
 
 def fx_snowflake():
     cv = Canvas(16, 16)
-    arms = [[(7, 6), (7, 5), (7, 4), (7, 3), (7, 2), (7, 1)],
-            [(7, 8), (7, 9), (7, 10), (7, 11), (7, 12), (7, 13)],
-            [(8, 6), (9, 6), (10, 5), (11, 5), (12, 4)],
-            [(8, 8), (9, 8), (10, 9), (11, 9), (12, 10)],
-            [(6, 6), (5, 6), (4, 5), (3, 5), (2, 4)],
-            [(6, 8), (5, 8), (4, 9), (3, 9), (2, 10)],
-            [(6, 2), (8, 2), (6, 12), (8, 12)]]
-    for arm in arms:
-        for (x, y) in arm:
-            cv.set(x + 1, y + 1, 6)
-    cv.set(8, 8, 5)
+    cx = cy = 7.5
+    for k in range(6):
+        a = k * math.pi / 3.0 - math.pi / 2.0
+        ca, sa = math.cos(a), math.sin(a)
+        for r in range(1, 7):
+            x, y = int(round(cx + ca * r)), int(round(cy + sa * r))
+            cv.set(x, y, 6 if r <= 4 else 5)
+        # crystal side barbs at r=4
+        bx, by = cx + ca * 4.2, cy + sa * 4.2
+        for side in (-1, 1):
+            ba = a + side * 0.95
+            for t in (1.2, 2.2):
+                x, y = int(round(bx + math.cos(ba) * t)), int(round(by + math.sin(ba) * t))
+                if cv.get(x, y) is None:
+                    cv.set(x, y, 9 if t > 1.8 else 5)
+    for (x, y) in [(7, 7), (8, 7), (7, 8), (8, 8)]:
+        cv.set(x, y, 6)
     fx_outline(cv, 3)
     return cv
 
@@ -1368,17 +1390,15 @@ def fx_glob():
 
 def fx_needle():
     cv = Canvas(16, 16)
-    for x in range(1, 12):
-        cv.set(x, 7, 5 if x > 2 else 4)
-        cv.set(x, 8, 3)
-    for x in range(12, 15):
-        cv.set(x, 7, 6 if x < 14 else 5)
-    cv.set(12, 8, 3)
-    cv.set(13, 8, 3)
-    cv.set(15, 7, 4)
-    # fletch at the back
-    for (x, y) in [(1, 6), (2, 6), (1, 9), (2, 9)]:
-        cv.set(x, y, 4)
+    # tapered barbed dart pointing right
+    pts = [(1.2, 7.6), (4.2, 5.2), (10.5, 6.2), (15.4, 7.6), (10.5, 9.4), (4.2, 10.4)]
+    m = poly_mask(pts, 16, 16)
+    for (x, y) in m:
+        cv.set(x, y, 6 if y == 7 and x >= 6 else 5 if y <= 7 else 4 if x < 11 else 3)
+    for (x, y) in [(12, 7), (13, 7), (14, 7)]:
+        cv.set(x, y, 9)  # glowing tip
+    for (x, y) in [(1, 5), (2, 5), (1, 10), (2, 10)]:
+        cv.set(x, y, 8)
     fx_outline(cv, 1)
     return cv
 
@@ -1388,11 +1408,12 @@ def fx_ring():
     for y in range(16):
         for x in range(16):
             d = math.hypot(x + 0.5 - 7.5, y + 0.5 - 7.5)
-            e = abs(d - 5.2)
-            if e <= 1.55:
-                cv.set(x, y, 6 if e < 0.45 else 5 if e < 0.95 else 4)
-    fx_outline(cv, 3)
-    fx_outline(cv, 2, skip=(3,))
+            e = abs(d - 5.6)
+            if e <= 1.35:
+                cv.set(x, y, 6 if e < 0.45 else 5 if e < 0.9 else 4)
+            elif e <= 2.1 and (x + y) % 2 == 0:
+                cv.set(x, y, 8 if d > 5.6 else 3)
+    fx_outline(cv, 2, skip=(8,))
     return cv
 
 
@@ -1624,14 +1645,22 @@ def fx_dust():
 
 def fx_beam():
     cv = Canvas(16, 16)
-    prof = {3: 2, 4: 3, 5: 4, 6: 5, 7: 6, 8: 6, 9: 5, 10: 4, 11: 3, 12: 2}
+    prof = {2: 2, 3: 3, 4: 4, 5: 5, 6: 6, 7: 6, 8: 6, 9: 6, 10: 5, 11: 4, 12: 3, 13: 2}
     for y, v in prof.items():
         for x in range(16):
             cv.set(x, y, v)
-    # travelling glints (period 16 so the segment tiles)
-    for (x, y, v) in [(2, 5, 5), (3, 5, 5), (10, 10, 5), (11, 10, 5), (6, 4, 4), (13, 11, 4),
-                      (7, 6, 6), (8, 6, 6), (14, 9, 6), (15, 9, 6), (0, 4, 3), (9, 12, 3)]:
-        cv.set(x, y, v)
+    # energetic wave filament & secondary corona edges (tiles period 16)
+    for x in range(16):
+        wy = int(round(7.5 + 2.1 * math.sin(2 * math.pi * x / 16.0)))
+        cv.set(x, wy, 9)
+        if x % 3 == 0:
+            cv.set(x, 1, 8)
+            cv.set((x + 8) % 16, 14, 8)
+        if x % 4 == 1:
+            cv.set(x, 4, 5)
+            cv.set((x + 6) % 16, 11, 5)
+    for (x, y) in [(3, 6), (4, 6), (11, 9), (12, 9)]:
+        cv.set(x, y, 6)
     return cv
 
 
@@ -1851,14 +1880,22 @@ def fx_crack():
 
 
 def fx_sunray():
-    """A soft column of light that tiles vertically."""
+    """A soft column of light with shimmering motes that tiles vertically."""
     cv = Canvas(16, 16)
-    prof = {2: 3, 3: 4, 4: 4, 5: 5, 6: 6, 7: 6, 8: 6, 9: 6, 10: 5, 11: 4, 12: 4, 13: 3}
+    prof = {2: 3, 3: 4, 4: 5, 5: 5, 6: 6, 7: 6, 8: 6, 9: 6, 10: 5, 11: 5, 12: 4, 13: 3}
     for x, v in prof.items():
         for y in range(16):
+            if (x in (2, 13)) and (x + y) % 2 == 1:
+                continue
             cv.set(x, y, v)
-    for (x, y, v) in [(4, 2, 6), (11, 9, 6), (5, 13, 9), (10, 5, 9), (3, 7, 5), (12, 14, 5)]:
-        cv.set(x, y, v)
+    # luminous vertical streaks & secondary motes
+    for y in range(16):
+        if y % 4 < 2:
+            cv.set(5, y, 9)
+        if (y + 2) % 4 < 2:
+            cv.set(10, y, 9)
+    for (x, y) in [(1, 3), (14, 10), (3, 12), (12, 4)]:
+        cv.set(x, y, 9)
     return cv
 
 
@@ -1891,19 +1928,21 @@ def fx_steam():
 
 
 def fx_burst():
-    """Radial rays around a white-hot centre (scaled up for flares)."""
+    """Blazing 8-ray radial explosion burst with hot core and secondary arcs."""
     cv = Canvas(16, 16)
     for y in range(16):
         for x in range(16):
             px, py = x + 0.5 - 8.0, y + 0.5 - 8.0
             d = math.hypot(px, py)
             a = math.atan2(py, px)
-            k = abs(math.sin(a * 4))            # 8 rays
-            ray = d <= 2.2 + 5.6 * (1 - k) ** 3
+            # 8 sharp tapered spikes: cardinal longer, diagonal medium
+            card = max(0.0, math.cos(a * 4))
+            diag = max(0.0, -math.cos(a * 4))
+            lim = 2.6 + 5.2 * (card ** 4) + 3.8 * (diag ** 4)
             if d <= 2.4:
                 cv.set(x, y, 6)
-            elif ray and d <= 7.9:
-                cv.set(x, y, 6 if d < 3.8 else 5 if d < 5.6 else 4)
+            elif d <= lim and d <= 7.8:
+                cv.set(x, y, 6 if d < 3.6 else 5 if d < 5.3 else 9 if diag > 0.6 else 4)
     fx_outline(cv, 3)
     return cv
 
@@ -2033,32 +2072,31 @@ def ell_r(x, y, base):
 # ---- grass field ------------------------------------------------------------
 
 G = {
-    "sky0": C(160, 208, 248), "sky1": C(184, 224, 248), "sky2": C(216, 240, 248),
+    "sky0": C(152, 200, 248), "sky1": C(184, 224, 248), "sky2": C(216, 240, 248),
     "cloud": C(248, 248, 248), "cloud_s": C(200, 224, 240),
-    "tb0": C(104, 168, 136), "tb1": C(128, 192, 152),
+    "mt0": C(136, 176, 184), "mt1": C(168, 208, 208),
+    "tb0": C(96, 160, 128), "tb1": C(128, 192, 152),
     "tf0": C(32, 88, 56), "tf1": C(48, 120, 64), "tf2": C(80, 152, 72), "tf3": C(120, 184, 88),
-    "g0": C(112, 184, 80), "g1": C(136, 200, 96), "g2": C(152, 216, 112), "g3": C(184, 232, 136),
-    "b_rim": C(64, 128, 64), "b_dark": C(88, 160, 72), "b_fill": C(104, 176, 80), "b_hi": C(160, 216, 112),
+    "g0": C(104, 176, 76), "g1": C(132, 196, 92), "g2": C(152, 216, 112), "g3": C(184, 232, 136),
+    "b_rim": C(56, 120, 56), "b_dark": C(88, 160, 72), "b_fill": C(104, 176, 80), "b_hi": C(160, 216, 112),
 }
 
 
 def paint_grass():
     S = new_scene(PLAIN)
     rng = Rng(1234)
-    HORIZON = 32
-    # sky bands with a stepped edge
+    HORIZON = 34
     for y in range(HORIZON):
         for x in range(SW):
             j = (x // 2 + (x // 7)) % 2
             if y < 7 or (y == 7 and j):
                 c = G["sky0"]
-            elif y < 15 or (y == 15 and j):
+            elif y < 16 or (y == 16 and j):
                 c = G["sky1"]
             else:
                 c = G["sky2"]
             S[y][x] = c
-    # a few soft clouds peeking above the tree line
-    for (cx, cy, w) in [(28, 9, 22), (112, 6, 30), (196, 10, 26)]:
+    for (cx, cy, w) in [(28, 8, 24), (112, 6, 32), (198, 9, 26)]:
         puffs = [(cx - w * 0.35, cy + 2, w * 0.28), (cx, cy, w * 0.38), (cx + w * 0.38, cy + 2.5, w * 0.26)]
         for y in range(0, 22):
             for x in range(int(cx - w), int(cx + w) + 1):
@@ -2069,24 +2107,30 @@ def paint_grass():
                     lit = any(math.hypot((x + 0.5 - p[0] + 1.5) / p[2], (y + 0.5 - p[1] + 1.5) / (p[2] * 0.62)) <= 0.95
                               for p in inside)
                     S[y][x] = G["cloud"] if lit and y < cy + 3 else G["cloud_s"]
-    # back (distant) tree row: soft bumps
+    # distant misty mountain ridge behind the tree line (multi-plane horizon)
+    peaks = [(22, 13, 40), (88, 11, 48), (156, 14, 42), (222, 10, 44)]
+    for x in range(SW):
+        best = min((py + abs(x + 0.5 - px) * 0.34, px) for (px, py, _) in peaks)
+        top, px = best
+        top += 1.0 * math.sin(x * 0.08)
+        for y in range(max(0, int(top)), HORIZON):
+            left = x + 0.5 < px
+            S[y][x] = G["mt1"] if (left and y < top + 4) else G["mt0"]
     back_top = []
     for x in range(SW):
         t = x / SW * math.pi * 2
-        back_top.append(17 + 2.2 * math.sin(t * 3 + 0.5) + 1.5 * math.sin(t * 7 + 1.3) + 1.0 * math.sin(t * 13))
+        back_top.append(19 + 2.0 * math.sin(t * 3 + 0.5) + 1.4 * math.sin(t * 7 + 1.3) + 0.9 * math.sin(t * 13))
     for x in range(SW):
         for y in range(int(back_top[x]), HORIZON):
-            S[y][x] = G["tb1"] if y < back_top[x] + 1.5 and (x + y) % 3 else G["tb0"]
-    # front tree row: overlapping round crowns
+            S[y][x] = G["tb1"] if y < back_top[x] + 1.6 and (x + y) % 3 else G["tb0"]
     crowns = []
     x = -6
     while x < SW + 10:
         r = rng.rand(7, 11)
-        top = rng.rand(17, 23)
+        top = rng.rand(19, 24)
         crowns.append((x, top + r, r))
         x += rng.rand(9, 14)
     for (cx, cy, r) in crowns:
-        # leaf clumps on a loose grid inside the crown ("cauliflower" canopy)
         clumps = []
         for gy in range(-r, r + 1, 4):
             for gx in range(-r, r + 1, 5):
@@ -2110,7 +2154,6 @@ def paint_grass():
                     b = 0.62 * b + 0.5 * bc - 0.1
                 lv = quant(b, (0.0, 0.36, 0.7))
                 S[y][xx] = [G["tf0"], G["tf1"], G["tf2"], G["tf3"]][lv]
-        # dark seam on the crown's right edge so trees read separately
         for y in range(max(0, cy - r), HORIZON):
             for xx in range(cx + int(r * 0.55), cx + r + 1):
                 if 0 <= xx < SW:
@@ -2118,37 +2161,28 @@ def paint_grass():
                     dy = (y + 0.5 - cy) / (r * 0.9)
                     if 0.82 <= dx * dx + (dy * dy if y < cy else 0) <= 1.0:
                         S[y][xx] = G["tf0"]
-    # bushes / shadow strip along the horizon
     for x in range(SW):
         h = 2 + int(1.5 + 1.5 * math.sin(x * 0.45) + math.sin(x * 1.3))
         for y in range(HORIZON - h, HORIZON):
             S[y][x] = G["tf1"] if y == HORIZON - h else G["tf0"]
-    # field: perspective bands, period 32px horizontally so tiles repeat
-    edges = [HORIZON, 35, 39, 44, 50, 57, 65, 75, 87, 101, TEXT_Y]
-    for y in range(HORIZON, TEXT_Y):
-        band = max(i for i, e in enumerate(edges) if e <= y)
-        for x in range(SW):
-            S[y][x] = G["g2"] if band % 2 == 0 else G["g1"]
-    # jagged grass-blade edge between bands (period 8)
-    saw = [0, 1, 2, 1, 0, 1, 1, 0]
-    for i, e in enumerate(edges[1:-1], start=1):
-        col = G["g2"] if (i - 1) % 2 == 0 else G["g1"]
-        for x in range(SW):
-            for k in range(saw[x % 8] + (1 if i > 5 else 0)):
-                if e + k < TEXT_Y:
-                    S[e + k][x] = col
-        for x in range(SW):
-            if (x % 8) in (2, 5):
-                S[e][x] = G["g0"]
-    # tufts, sized by depth; positions hashed on x % 32 so tiles repeat
+    # undulating perspective meadow bands (period 32px)
+    edges = [HORIZON, 37, 42, 48, 55, 63, 72, 83, 96, TEXT_Y]
+    for x in range(SW):
+        e = [edges[0]] + [edges[i] + 1.3 * math.sin((x + i * 9) * math.pi / 16) for i in range(1, len(edges))]
+        for y in range(HORIZON, TEXT_Y):
+            band = max(i for i in range(len(e) - 1) if e[i] <= y + 0.5) if y + 0.5 >= e[0] else 0
+            c = G["g2"] if band % 2 == 0 else G["g1"]
+            if band > 0 and y + 0.5 - e[band] < 1.0 and (x % 6) in (1, 4):
+                c = G["g0"]
+            S[y][x] = c
     trng = Rng(77)
-    for y0 in range(HORIZON + 4, TEXT_Y - 1, 4):
+    for y0 in range(HORIZON + 5, TEXT_Y - 2, 5):
         depth = (y0 - HORIZON) / (TEXT_Y - HORIZON)
-        n = 1 if depth < 0.5 else 2
+        n = 1 if depth < 0.45 else 2
         used = []
         for _ in range(n):
             x0 = trng.rand(0, 31)
-            if any(abs(x0 - u) < 8 for u in used):
+            if any(abs(x0 - u) < 9 for u in used):
                 x0 = (x0 + 16) % 32
             used.append(x0)
             yj = y0 + trng.rand(0, 2)
@@ -2156,25 +2190,31 @@ def paint_grass():
                 x = x0 + rep
                 if depth < 0.3:
                     pts = [(x, yj, "g0"), (x + 1, yj - 1, "g0")]
-                elif depth < 0.6:
+                elif depth < 0.65:
                     pts = [(x, yj, "g0"), (x + 1, yj - 1, "g0"), (x + 2, yj, "g0"), (x + 1, yj - 2, "g3")]
                 else:
                     pts = [(x, yj, "g0"), (x + 1, yj - 1, "g0"), (x + 1, yj - 2, "g0"), (x + 2, yj, "g0"),
                            (x + 3, yj - 1, "g0"), (x + 4, yj, "g0"), (x + 1, yj - 3, "g3"), (x + 3, yj - 2, "g3")]
                 for (px, py, c) in pts:
-                    if 0 <= px < SW and HORIZON < py < TEXT_Y:
+                    if 0 <= px < SW and HORIZON + 1 < py < TEXT_Y:
                         S[py][px] = G[c]
-    # the two grass bases
+            fx0 = (x0 + 7) % 32
+            if depth > 0.25 and (y0 // 5) % 2 == 0:
+                for rep in range(0, SW + 32, 32):
+                    fx = fx0 + rep
+                    if 0 <= fx < SW and HORIZON + 2 < yj < TEXT_Y - 1:
+                        S[yj - 1][fx] = G["g3"]
+                        if fx + 1 < SW:
+                            S[yj - 1][fx + 1] = G["cloud"] if depth > 0.55 else G["g3"]
     for base in (ENEMY_BASE, ALLY_BASE):
         grass_base(S, base)
     return S
 
 
 def grass_base(S, base):
-    """Emerald-style patch of shorter, darker grass: dark rim (heavier at the
-    front), a lit inner lip at the back, darker inner front, streaky texture."""
+    """Emerald-style patch of shorter, darker grass with grounded cast shadow."""
     cx, cy, rx, ry = base
-    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 3))):
+    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 4))):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             if not (0 <= x < SW and 0 <= y < SH):
                 continue
@@ -2182,20 +2222,22 @@ def grass_base(S, base):
             dy = (y + 0.5 - cy) / ry
             dx = (x + 0.5 - cx) / rx
             if r > 1.0:
-                if r <= 1.07 and dy > 0.25:
+                if r <= 1.08 and dy > 0.18:
+                    S[y][x] = G["g0"]
+                elif r <= 1.15 and dy > 0.35 and (x + y) % 2 == 0:
                     S[y][x] = G["g0"]
                 continue
             rim_w = 0.09 + 0.1 * max(0.0, dy)
             if r > 1.0 - rim_w:
                 S[y][x] = G["b_rim"]
             elif dy < 0 and r > 0.82 and dx < 0.55:
-                S[y][x] = G["b_hi"]                    # lit back lip
+                S[y][x] = G["b_hi"]
             elif dy > 0.25 and r > 0.7:
-                S[y][x] = G["b_dark"]                  # shaded front inside
+                S[y][x] = G["b_dark"]
             else:
                 S[y][x] = G["b_fill"]
     rng = Rng(int(cx * 31 + cy))
-    for _ in range(int(rx * ry / 9)):
+    for _ in range(int(rx * ry / 8)):
         x = int(cx + (rng.unit() * 2 - 1) * rx * 0.8)
         y = int(cy + (rng.unit() * 2 - 1) * ry * 0.7)
         if y >= TEXT_Y - 1 or ell_r(x, y, base) > 0.74 or ell_r(x + 2, y, base) > 0.74:
@@ -2259,7 +2301,7 @@ def paint_arena():
                     S[hy][x + 4] = A["skin"]
                     S[hy + 1][x + 4] = sh
             x += rng.rand(5, 7)
-    # parapet wall with banner panels
+    # parapet wall with stone pilasters and trimmed banner panels
     for y in range(WALL_TOP, FLOOR_Y):
         for x in range(SW):
             if y < WALL_TOP + 2:
@@ -2269,30 +2311,35 @@ def paint_arena():
             else:
                 panel = (x // 40) % 2
                 inx = x % 40
-                if inx < 2 or inx > 37:
+                if inx == 0:
+                    c = A["cap"]
+                elif inx == 1 or inx == 38:
                     c = A["wall"]
+                elif inx == 39:
+                    c = A["wall_d"]
                 else:
                     c = A["ban_r"] if panel == 0 else A["ban_b"]
                     if y == WALL_TOP + 2:
                         c = A["ban_rl"] if panel == 0 else A["ban_bl"]
+                    elif y == FLOOR_Y - 3:
+                        c = A["roof"]
             S[y][x] = c
-    # little emblem on each panel: a white chevron
+    # little emblem on each panel: a crisp white chevron with gold crest dot
     for px0 in range(0, SW, 40):
         cx = px0 + 20
         for (dx, dy) in [(-3, 1), (-2, 2), (-1, 3), (0, 4), (1, 3), (2, 2), (3, 1), (-2, 1), (0, 3), (2, 1)]:
             y = WALL_TOP + 3 + dy
-            if y < FLOOR_Y - 2:
+            if y < FLOOR_Y - 3:
                 S[y][cx + dx] = A["white"]
-    # floor slabs in perspective: joints converge on a vanishing point above
-    # the screen centre and the pattern is mirror-symmetric about x=120, so
-    # half the floor tiles are h-flips of the other half.
+        S[WALL_TOP + 3][cx] = A["yellow"]
+    # floor slabs in perspective
     VX, VY = 120.0, -230.0
     rows = [FLOOR_Y, 40, 45, 51, 58, 66, 75, 86, 98, TEXT_Y]
     for i in range(len(rows) - 1):
         y0, y1 = rows[i], rows[i + 1]
         off = 10.0 if i % 2 else 0.0
         for y in range(y0, min(TEXT_Y, y1)):
-            k = (FLOOR_Y - VY) / (y + 0.5 - VY)        # screen px -> far-edge units
+            k = (FLOOR_Y - VY) / (y + 0.5 - VY)
             for x in range(SW):
                 X0 = VX + (x + 0.5 - VX) * k
                 lx = (X0 - VX - off) % 20.0
@@ -2307,16 +2354,24 @@ def paint_arena():
                 else:
                     c = A["fl2"]
                 if y < FLOOR_Y + 5 and c in (A["fl2"], A["fl3"]):
-                    c = A["fl1"]                          # shadow under the wall
+                    c = A["fl1"]
                 S[y][x] = c
-    # a few worn speckles, mirrored so the symmetry (and tile sharing) holds
+    # subtle centre court arc & worn stone texture, mirrored about x=120
+    for y in range(52, 92):
+        for x in range(86, 120):
+            d = math.hypot((x + 0.5 - 120.0) / 30.0, (y + 0.5 - 70.0) / 14.0)
+            if 0.92 <= d <= 1.04 and S[y][x] != A["fl0"]:
+                S[y][x] = A["paint"]
+                S[y][SW - 1 - x] = A["paint"]
     srng = Rng(55)
-    for _ in range(26):
-        x = srng.rand(0, 119)
+    for _ in range(32):
+        x = srng.rand(0, 118)
         y = srng.rand(FLOOR_Y + 6, TEXT_Y - 1)
         for xx in (x, SW - 1 - x):
             if S[y][xx] == A["fl2"]:
                 S[y][xx] = A["fl1"]
+            if xx + 1 < SW and S[y][xx + 1] == A["fl2"] and y % 2 == 0:
+                S[y][xx + 1] = A["fl1"]
     # painted back line
     for x in range(SW):
         S[FLOOR_Y + 2][x] = A["paint"]
@@ -2343,12 +2398,14 @@ def arena_base(S, base, ring_col):
     red = ring_col == A["base_r"]
     tint = {A["fl2"]: A["tint_r" if red else "tint_b"], A["fl3"]: A["tint_rl" if red else "tint_bl"],
             A["fl1"]: A["tint_r" if red else "tint_b"]}
-    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 3))):
+    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 4))):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             if not (0 <= x < SW and 0 <= y < SH):
                 continue
             d = ell_dist(x, y, base)
             if d < 0:
+                if d > -1.3 and (y + 0.5 - cy) / ry > 0.2 and S[y][x] != A["fl0"]:
+                    S[y][x] = A["fl0"]
                 continue
             if d < 1.0:
                 S[y][x] = A["paint"]
@@ -2364,9 +2421,9 @@ def arena_base(S, base, ring_col):
 
 def soft_base(S, base, pal, seed=0):
     """Patch of shorter ground under a kin: rim, lit back lip, shaded front,
-    streaky texture. pal: dict with rim, dark, fill, hi (and optional edge)."""
+    grounded cast shadow, streaky texture. pal: dict with rim, dark, fill, hi (and optional edge)."""
     cx, cy, rx, ry = base
-    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 3))):
+    for y in range(int(cy - ry - 2), min(TEXT_Y, int(cy + ry + 4))):
         for x in range(int(cx - rx - 2), int(cx + rx + 3)):
             if not (0 <= x < SW and 0 <= y < SH):
                 continue
@@ -2374,8 +2431,11 @@ def soft_base(S, base, pal, seed=0):
             dy = (y + 0.5 - cy) / ry
             dx = (x + 0.5 - cx) / rx
             if r > 1.0:
-                if r <= 1.07 and dy > 0.25 and "edge" in pal:
-                    S[y][x] = pal["edge"]
+                if "edge" in pal:
+                    if r <= 1.08 and dy > 0.18:
+                        S[y][x] = pal["edge"]
+                    elif r <= 1.15 and dy > 0.35 and (x + y) % 2 == 0:
+                        S[y][x] = pal["edge"]
                 continue
             rim_w = 0.09 + 0.1 * max(0.0, dy)
             if r > 1.0 - rim_w:
@@ -2433,7 +2493,6 @@ def paint_forest():
     S = new_scene(PLAIN)
     rng = Rng(9876)
     HOR = 40
-    # deep canopy: layered leaf clumps, darker toward the top
     for y in range(HOR):
         for x in range(SW):
             S[y][x] = F["c0"] if y < 10 else F["c1"]
@@ -2453,46 +2512,59 @@ def paint_forest():
                     continue
                 b = sphere_b(max(-1, min(1, dx)), max(-1, min(1, dy))) - 0.12 * (2 - row)
                 S[y][x] = [F["c1"], F["c2"], F["c3"], F["c4"]][quant(b, (0.05, 0.45, 0.82))]
-    # trunks between the clumps, from the canopy down to the ground line
+    # organic shaded tree trunks with flared roots & bark texture
     for tx in (14, 58, 97, 132, 214, 231):
         w = 5 if tx % 2 else 6
         for y in range(18, HOR + 2):
-            for x in range(tx, tx + w):
+            flare = 2 if y >= HOR - 2 else (1 if y >= HOR - 4 else 0)
+            for x in range(tx - flare, tx + w + flare):
                 if 0 <= x < SW:
-                    S[y][x] = F["t2"] if x == tx + 1 else F["t0"] if x >= tx + w - 2 else F["t1"]
-    # undergrowth line
+                    if x <= tx - flare:
+                        c = F["t2"]
+                    elif x >= tx + w + flare - 2:
+                        c = F["t0"]
+                    elif x == tx + 1 and y % 4 != 0:
+                        c = F["t2"]
+                    else:
+                        c = F["t1"]
+                    S[y][x] = c
     for x in range(SW):
         h = 3 + int(1.6 + 1.6 * math.sin(x * 0.37) + math.sin(x * 1.1))
         for y in range(HOR - h, HOR + 1):
             S[y][x] = F["c2"] if y == HOR - h else F["c1"]
-    # mossy ground bands
     perspective_bands(S, HOR + 1, [HOR + 1, 44, 48, 53, 59, 66, 74, 84, 96, TEXT_Y],
                       (F["m1"], F["m2"]), seam=F["m0"])
-    # dappled sunlight: soft patches on a 32px grid
+    # organic dappled light pools & diagonal sun-glint shafts on a 32px grid
     lrng = Rng(31)
-    for y0 in range(HOR + 8, TEXT_Y - 4, 11):
+    for y0 in range(HOR + 10, TEXT_Y - 5, 13):
         depth = (y0 - HOR) / (TEXT_Y - HOR)
         x0 = lrng.rand(0, 31)
-        rx, ry = 4 + depth * 5, 1.5 + depth * 2
+        rx, ry = 5 + depth * 6, 1.8 + depth * 2.2
         for rep in range(-32, SW + 32, 32):
             cx = x0 + rep
             for y in range(int(y0 - ry), int(y0 + ry) + 1):
                 for x in range(int(cx - rx), int(cx + rx) + 1):
                     if 0 <= x < SW and HOR < y < TEXT_Y:
-                        d = math.hypot((x + 0.5 - cx) / rx, (y + 0.5 - y0) / ry)
-                        if d <= 0.55:
+                        u = (x + 0.5 - cx - (y - y0) * 0.8) / rx
+                        v = (y + 0.5 - y0) / ry
+                        d = math.hypot(u, v)
+                        if d <= 0.45 and (x + y) % 3 != 0:
                             S[y][x] = F["sun"]
-                        elif d <= 1.0 and (x + y) % 2 == 0:
+                        elif d <= 0.95 and (x + y) % 2 == 0:
                             S[y][x] = F["m3"]
-    # tiny mushrooms and tufts
     mrng = Rng(5)
-    for y0 in range(HOR + 6, TEXT_Y - 2, 7):
+    for y0 in range(HOR + 7, TEXT_Y - 2, 8):
         x0 = mrng.rand(0, 31)
+        kind = (y0 * 5 + x0) % 5
         for rep in range(0, SW + 32, 32):
             x = x0 + rep
-            if (y0 // 7) % 3 == 0:
+            if kind == 0:
                 for (px, py, c) in [(x, y0 - 1, "cap"), (x + 1, y0 - 1, "cap"), (x + 2, y0 - 1, "cap"),
                                     (x + 1, y0 - 2, "cap"), (x + 1, y0 - 1, "dot"), (x + 1, y0, "dot")]:
+                    if 0 <= px < SW and HOR < py < TEXT_Y:
+                        S[py][px] = F[c]
+            elif kind in (1, 2):
+                for (px, py, c) in [(x, y0, "m0"), (x + 1, y0 - 1, "m3"), (x + 2, y0, "m0"), (x + 3, y0 - 1, "m3")]:
                     if 0 <= px < SW and HOR < py < TEXT_Y:
                         S[py][px] = F[c]
             else:
@@ -2508,11 +2580,11 @@ def paint_forest():
 # ---- mirror lake shore ----------------------------------------------------------
 
 L = {
-    "sky0": C(152, 200, 248), "sky1": C(184, 220, 248), "cloud": C(248, 248, 248),
+    "sky0": C(144, 196, 248), "sky1": C(184, 220, 248), "cloud": C(248, 248, 248),
     "cloud_s": C(208, 228, 244),
-    "hill0": C(88, 136, 144), "hill1": C(112, 160, 160), "tree": C(64, 112, 96),
+    "hill0": C(80, 128, 136), "hill1": C(112, 160, 160), "tree": C(56, 108, 88),
     "w0": C(40, 96, 168), "w1": C(64, 128, 200), "w2": C(104, 168, 224), "w3": C(200, 232, 255),
-    "s0": C(192, 168, 120), "s1": C(216, 196, 144), "s2": C(232, 216, 168),
+    "s0": C(188, 164, 116), "s1": C(216, 196, 144), "s2": C(232, 216, 168),
     "g0": C(88, 144, 72), "g1": C(112, 168, 88), "g2": C(144, 192, 104),
     "r0": C(64, 104, 40), "r1": C(96, 144, 56), "r2": C(120, 80, 48), "r3": C(160, 112, 64),
     "b_rim": C(168, 144, 96), "b_dark": C(200, 176, 128), "b_fill": C(216, 196, 144), "b_hi": C(240, 228, 184),
@@ -2521,7 +2593,7 @@ L = {
 
 def paint_lake():
     S = new_scene(PLAIN)
-    SKY, WATER, SHORE = 18, 24, 50
+    SKY, WATER, SHORE = 18, 25, 50
     for y in range(SKY):
         for x in range(SW):
             j = (x // 3 + x // 7) % 2
@@ -2533,30 +2605,31 @@ def paint_lake():
                     d = math.hypot((x + 0.5 - cx) / w, (y + 0.5 - cy) / (w * 0.22))
                     if d <= 1.0:
                         S[y][x] = L["cloud"] if y < cy else L["cloud_s"]
-    # far shore: soft hills with a line of trees
+    # multi-plane far shore: soft distant hills + organic continuous lakeside treeline
     for x in range(SW):
-        top = SKY - 3 + 2.5 * math.sin(x * 0.03 + 1.0) + 1.2 * math.sin(x * 0.11)
-        for y in range(int(top), WATER):
-            S[y][x] = L["hill1"] if y < top + 1.5 else L["hill0"]
-        if (x // 5) % 2 == 0:
-            for y in range(int(top) - 1, int(top) + 2):
-                if 0 <= y < WATER:
-                    S[y][x] = L["tree"]
-    # lake: bands that get lighter toward the shore, sparkles on a 32px grid
+        ridge = SKY - 4 + 2.8 * math.sin(x * 0.025 + 1.0) + 1.2 * math.sin(x * 0.09)
+        tree_top = WATER - 3.5 + 1.4 * math.sin(x * 0.31) + 0.9 * math.sin(x * 0.77 + 1.1)
+        for y in range(max(0, int(min(ridge, tree_top))), WATER):
+            if y >= tree_top:
+                S[y][x] = L["tree"] if (y > tree_top + 1 or (x + y) % 2) else L["hill1"]
+            else:
+                S[y][x] = L["hill1"] if y < ridge + 1.5 else L["hill0"]
     for y in range(WATER, SHORE):
         t = (y - WATER) / (SHORE - WATER)
         for x in range(SW):
-            S[y][x] = L["w0"] if t < 0.3 else L["w1"] if t < 0.75 else L["w2"]
+            if y < WATER + 2 and (x + y) % 3 == 0:
+                S[y][x] = L["tree"]
+            else:
+                S[y][x] = L["w0"] if t < 0.32 else L["w1"] if t < 0.74 else L["w2"]
     srng = Rng(8)
-    for y in range(WATER + 2, SHORE - 1, 3):
+    for y in range(WATER + 3, SHORE - 1, 3):
         x0 = srng.rand(0, 31)
-        ln = 2 + (y - WATER) // 7
+        ln = 1 + (y - WATER) // 9
         for rep in range(0, SW + 32, 32):
             for k in range(ln):
                 x = x0 + rep + k
                 if 0 <= x < SW:
-                    S[y][x] = L["w3"] if k < ln - 1 else L["w2"]
-    # wet edge and sandy/grassy bank
+                    S[y][x] = L["w3"] if k < ln - 1 or ln == 1 else L["w2"]
     for x in range(SW):
         e = SHORE + int(1.5 * math.sin(x * 0.2))
         for y in range(SHORE - 2, TEXT_Y):
@@ -2567,12 +2640,25 @@ def paint_lake():
             else:
                 S[y][x] = L["s1"]
     perspective_bands(S, SHORE + 18, [SHORE + 18, 72, 78, 86, 96, TEXT_Y], (L["g1"], L["g2"]), seam=L["g0"])
-    # a band of sand between water and grass with ripples
-    for y in range(SHORE + 3, SHORE + 18):
-        for x in range(SW):
-            if (x + y * 3) % 16 == 0:
-                S[y][x] = L["s2"]
-    # reeds at both ends of the shore
+    # natural shoreline pebble/shell clusters on a 32px grid
+    prng = Rng(42)
+    for y0 in range(SHORE + 4, SHORE + 16, 5):
+        x0 = prng.rand(0, 31)
+        for rep in range(0, SW + 32, 32):
+            px = x0 + rep
+            if 0 <= px + 2 < SW:
+                S[y0][px] = L["s2"]
+                S[y0][px + 1] = L["s2"]
+                S[y0 + 1][px + 1] = L["s0"]
+    # textured grass tufts in foreground
+    grng = Rng(61)
+    for y0 in range(SHORE + 22, TEXT_Y - 2, 6):
+        x0 = grng.rand(0, 31)
+        for rep in range(0, SW + 32, 32):
+            gx = x0 + rep
+            for (dx, dy, c) in ((0, 0, "g0"), (1, -1, "g0"), (2, 0, "g0"), (1, -2, "g2")):
+                if 0 <= gx + dx < SW and y0 + dy < TEXT_Y:
+                    S[y0 + dy][gx + dx] = L[c]
     rrng = Rng(19)
     for (x0, x1) in ((0, 44), (196, 240)):
         x = x0
@@ -2611,8 +2697,6 @@ T = {
 def paint_storm():
     S = new_scene(PLAIN)
     HOR = 40
-    # churning storm clouds: layered waves of noise, darkest overhead and
-    # lit from a pale glow low on the horizon
     def cloud(x, y):
         return (0.55 * math.sin(x * 0.040 + y * 0.16) + 0.4 * math.sin(x * 0.093 - y * 0.23 + 1.3)
                 + 0.28 * math.sin(x * 0.21 + y * 0.37 + 2.1) + 0.16 * math.sin(x * 0.47 - y * 0.5)
@@ -2623,46 +2707,57 @@ def paint_storm():
         for x in range(SW):
             f = cloud(x, y)
             lv = quant(f, TH)
-            # 1px checker dither where two levels meet
             if lv < 5 and quant(f + 0.07, TH) != lv and (x + y) % 2 == 0:
                 lv += 1
             if y >= 34:
                 lv = max(lv, 4)
             S[y][x] = cols[lv]
-    # hill line
+    # distant craggy ridge silhouette behind the moor
+    peaks = [(35, 25, 45), (105, 22, 50), (185, 24, 48)]
     for x in range(SW):
-        top = HOR - 4 + 2.5 * math.sin(x * 0.025 + 0.4)
+        ptop = min(py + abs(x + 0.5 - px) * 0.32 for (px, py, _) in peaks)
+        ptop += 1.2 * math.sin(x * 0.15)
+        for y in range(int(ptop), HOR):
+            S[y][x] = T["st1"] if y < ptop + 2 else T["st0"]
+    for x in range(SW):
+        top = HOR - 4 + 2.2 * math.sin(x * 0.025 + 0.4)
         for y in range(int(top), HOR + 2):
             S[y][x] = T["h1"] if y < top + 1 else T["h0"]
-    # standing stones on the ridge
+    # weathered, rune-carved standing stones with tapered tops & grounded shadows
     for (sx, w, h, lean) in ((20, 11, 28, 0), (44, 8, 18, 1), (72, 6, 11, 0), (166, 6, 12, 0),
                              (192, 9, 22, -1), (220, 12, 30, 0)):
         base_y = HOR + 1
         for y in range(base_y - h, base_y + 1):
             t = (base_y - y) / h
             off = int(lean * t * 3)
-            hw = w / 2 - (1 if t > 0.85 else 0)
+            hw = w / 2 - (1.4 if t > 0.85 else 0.5 if t > 0.7 else 0)
             for x in range(int(sx - hw) + off, int(sx + hw) + off + 1):
                 if 0 <= x < SW:
                     rel = (x - off - (sx - hw)) / max(1, 2 * hw)
                     S[y][x] = T["st3"] if rel < 0.2 else T["st2"] if rel < 0.55 else T["st1"] if rel < 0.85 else T["st0"]
-        for y in range(base_y - h + 3, base_y, 6):
-            x = int(sx) + (y % 3) - 1
+        if h >= 18:
+            rx = int(sx) + int(lean * 1.5)
+            for dy in range(base_y - h + 6, base_y - 6, 3):
+                if 0 <= rx < SW and 0 <= dy < base_y:
+                    S[dy][rx] = T["glow"] if dy % 2 == 0 else T["k4"]
+        for x in range(int(sx - w / 2) - 1, int(sx + w / 2) + 3):
             if 0 <= x < SW:
-                S[y][x] = T["st0"]
-    # windswept grass: bands plus slanted streaks on a 32px grid
+                S[base_y][x] = T["h0"]
     perspective_bands(S, HOR + 2, [HOR + 2, 46, 51, 57, 64, 72, 82, 94, TEXT_Y], (T["g1"], T["g2"]),
                       saw=(0, 1, 2, 2, 1, 0, 0, 0), seam=T["g0"])
     wrng = Rng(12)
-    for y0 in range(HOR + 6, TEXT_Y - 2, 5):
+    for y0 in range(HOR + 7, TEXT_Y - 2, 6):
         depth = (y0 - HOR) / (TEXT_Y - HOR)
         x0 = wrng.rand(0, 31)
-        ln = 2 + int(depth * 5)
+        ln = 2 + int(depth * 3)
         for rep in range(0, SW + 32, 32):
+            bx = x0 + rep
             for k in range(ln):
-                x, y = x0 + rep + k, y0 - k // 2
+                x, y = bx + k, y0 - k // 2
                 if 0 <= x < SW and HOR + 2 < y < TEXT_Y:
                     S[y][x] = T["g3"] if k < ln - 1 else T["g0"]
+            if 0 <= bx + 1 < SW and HOR + 3 < y0 < TEXT_Y:
+                S[y0][bx + 1] = T["g0"]
     pal = {"rim": T["b_rim"], "dark": T["b_dark"], "fill": T["b_fill"], "hi": T["b_hi"], "edge": T["g0"]}
     for base in (ENEMY_BASE, ALLY_BASE):
         soft_base(S, base, pal, seed=8)
@@ -2814,7 +2909,8 @@ TINY_FONT = {
 }
 
 LABEL_PAL = [(0, 0, 0), WHITE, C(40, 40, 56), C(224, 80, 40), C(255, 160, 104), C(88, 104, 152),
-             C(144, 160, 200), C(96, 96, 108), C(152, 152, 164), WHITE, C(72, 72, 88)]
+             C(144, 160, 200), C(96, 96, 108), C(152, 152, 164), WHITE, C(56, 42, 46),
+             C(208, 184, 138), C(128, 32, 24), C(40, 52, 88), C(52, 52, 64)]
 
 
 def tiny_text_width(t):
@@ -2834,7 +2930,7 @@ def tiny_text(img, x, y, t, col):
         x += len(g[0]) + 1
 
 
-def label_tab(text, fill, light):
+def label_tab(text, fill, light, shadow=2):
     """64x8 tab that sits on top of the move-info panel."""
     img = [[0] * 64 for _ in range(8)]
     for y in range(8):
@@ -2845,13 +2941,16 @@ def label_tab(text, fill, light):
                 continue
             edge = y == 0 or x == 0 or x == 63 or (y == 1 and (x == 1 or x == 62))
             img[y][x] = 2 if edge else (light if y == 1 else fill)
-    tiny_text(img, (64 - tiny_text_width(text)) // 2, 2, text, 9)
+    tx = (64 - tiny_text_width(text)) // 2
+    tiny_text(img, tx, 3, text, shadow)
+    tiny_text(img, tx, 2, text, 9)
     return img
 
 
 def label_uses():
     img = [[0] * 16 for _ in range(8)]
-    tiny_text(img, 0, 2, "USES", 10)
+    tiny_text(img, 0, 2, "USES", 11)
+    tiny_text(img, 0, 1, "USES", 10)
     return img
 
 
@@ -3001,8 +3100,27 @@ def main():
     w("};")
     w("")
 
+    # ---- dynamic big setpiece particles (uploaded on demand into battle OBJ 128..255)
+    fxdb_list = bout_fx3d.fx_dyn_big(gmod)
+    w("/* Dynamic 32x32 setpiece particles (4x4 tiles), uploaded on demand to OBJ 128..255. */")
+    w("enum { " + ", ".join("FXDB_" + n for n, _ in fxdb_list) + ", FXDB_COUNT };")
+    w("static const u32 fx_dyn_big_gfx[FXDB_COUNT][16 * 8] = {")
+    fxdb_imgs = []
+    for n, cv in fxdb_list:
+        img = canvas_to_idx(cv)
+        for row in img:
+            for v in row:
+                assert 0 <= v <= 9, (n, v)
+        fxdb_imgs.append(img)
+        t = [v for tt in tiles_from_indices(img, 4, 4) for v in tt]
+        w("    { /* %s */" % n)
+        w(c_array_rows([t[i:i + 8] for i in range(0, len(t), 8)], "        "))
+        w("    },")
+    w("};")
+    w("")
+
     # ---- labels
-    tabs = [label_tab("WEAK SPOT!", 3, 4), label_tab("RESISTED", 5, 6), label_tab("NO EFFECT", 7, 8)]
+    tabs = [label_tab("WEAK SPOT!", 3, 4, 12), label_tab("RESISTED", 5, 6, 13), label_tab("NO EFFECT", 7, 8, 14)]
     w("/* Move-menu labels (BG canvas, palette bl_pal; index 1 = window paper):")
     w(" * 64x8 tabs WEAK SPOT! / RESISTED / NO EFFECT and a 16x8 USES caption. */")
     w("enum { BL_WEAK, BL_RESIST, BL_NONE, BL_TAB_COUNT };")
@@ -3067,10 +3185,10 @@ def main():
         print("  %s: %d tiles, %d palette banks" % (key, len(tiles), used))
 
     if preview:
-        write_previews(preview, item_imgs, cap_imgs, cap_pals, fx_imgs, scenes, fxb_imgs, tabs)
+        write_previews(preview, item_imgs, cap_imgs, cap_pals, fx_imgs, scenes, fxb_imgs, tabs, fxdb_imgs)
 
 
-def write_previews(d, item_imgs, cap_imgs, cap_pals, fx_imgs, scenes, fxb_imgs=(), tabs=()):
+def write_previews(d, item_imgs, cap_imgs, cap_pals, fx_imgs, scenes, fxb_imgs=(), tabs=(), fxdb_imgs=()):
     S = 4
     cell = 24 * S + 12
     sh = Sheet(8 * cell + 12, 3 * cell + 12)
@@ -3101,6 +3219,17 @@ def write_previews(d, item_imgs, cap_imgs, cap_pals, fx_imgs, scenes, fxb_imgs=(
     for i, img in enumerate(fxb_imgs):
         sh.blit(img, 10 + i * (32 * S + 10), 10, S, pal=pal)
     sh.save(os.path.join(d, "fx_big.png"))
+    if fxdb_imgs:
+        per = 6
+        rows = (len(fxdb_imgs) + per - 1) // per
+        shd = Sheet(per * (32 * S + 10) + 10, rows * (32 * S + 10) + 10, bg=(40, 44, 62))
+        pald = fx_palette((240, 110, 40), (104, 216, 255))
+        for i, img in enumerate(fxdb_imgs):
+            x = 10 + (i % per) * (32 * S + 10)
+            y = 10 + (i // per) * (32 * S + 10)
+            shd.rect(x, y, 32 * S, 32 * S, (56, 62, 84))
+            shd.blit(img, x, y, S, pal=pald)
+        shd.save(os.path.join(d, "fx_dyn_big.png"))
     S = 4
     sh = Sheet(64 * S + 20, 3 * 8 * S + 40, bg=(248, 248, 248))
     for i, img in enumerate(tabs):

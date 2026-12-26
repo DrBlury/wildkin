@@ -96,8 +96,17 @@ static void draw_people(int prio)
         if (NPCS[i].map != cur_map || NPCS[i].fixture) continue;
         const Actor *a = &npc_state[i];
         if (elev_obj_prio(a) != prio) continue;
-        draw_obj(char_gfx[NPCS[i].chr][actor_frame(a)], char_palettes[NPCS[i].chr], a->x * 16,
-                 a->y * 16 - 16, 2, 4, a->facing == DIR_RIGHT);
+        u8 lk, lv;
+        static u16 pal[16];
+        const u32 *gfx;
+        if (npc_keeper_look(i, &lk, &lv)) {
+            gfx = keeper_ow_gfx[lk][actor_frame(a)];
+            keeper_palette(pal, lk, lv);
+        } else {
+            gfx = char_gfx[NPCS[i].chr][actor_frame(a)];
+            copy16(pal, char_palettes[NPCS[i].chr], 16);
+        }
+        draw_obj(gfx, pal, a->x * 16, a->y * 16 - PERSON_Y_OFF, 2, 2, a->facing == DIR_RIGHT);
     }
     if (prio != 2) return;
     for (int i = 0; i < ITEM_BALL_COUNT; i++)
@@ -234,6 +243,7 @@ int main(int argc, char **argv)
     int nwant = 0;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--scale") && i + 1 < argc) scale = atoi(argv[++i]);
+        else if (!strncmp(argv[i], "--scale=", 8)) scale = atoi(argv[i] + 8);
         else if (!strcmp(argv[i], "--levels")) levels = 1;
         else if (i == 2 && argv[i][0] >= '1' && argv[i][0] <= '9' && !argv[i][1]) scale = atoi(argv[i]);
         else if (nwant < 64) want[nwant++] = argv[i];

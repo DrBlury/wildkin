@@ -168,7 +168,7 @@ static const char *const BASE_STAT_NAMES[BS_COUNT] = {
     "HP", "ATTACK", "DEFENSE", "FOCUS", "WILL", "SPEED",
 };
 
-typedef struct { u8 level, move; } LearnEntry;
+typedef struct { u8 level; u16 move; } LearnEntry;
 
 typedef struct {
     const char *name;

@@ -603,6 +603,7 @@ static void fz_goto(int screen)
 
 static void fz_exit(void)
 {
+    music_set_duck(0);
     fzp_clear();
     REG_MOSAIC = 0;
     dialog_clear();
@@ -819,7 +820,7 @@ static void ub_begin_anim(int i)
     fz.ub_timer = 0;
     fz_ramp_load(0, fz.ub_type[0]);
     fz_ramp_load(1, fz.ub_type[1]);
-    sfx_play(SFX_DRAIN);
+    sfx_play_cry(m.species, CRY_FAINT);
     fz.redraw = 1;
 }
 
@@ -904,9 +905,13 @@ static void ub_update(void)
             int la = fz_level_rows(a);
             ub_flask_draw(la, b ? fz_level_rows(a + b) - la : 0);
         }
-        if (t == 40) sfx_play(SFX_SPARKLE);
+        if (t == 24) sfx_play(SFX_DRAIN);
+        if (t == 64) sfx_play(SFX_SPARKLE);
         fzp_update();
-        if (t >= UB_ANIM_LEN) ub_finish();
+        if (t >= UB_ANIM_LEN) {
+            sfx_play(SFX_TUNE_LOCK);
+            ub_finish();
+        }
         return;
     }
     int n = ub_count();
@@ -1135,14 +1140,16 @@ static void fusion_tuner_open(const char *title, void (*done)(int yield))
     fz.tn_timer = 0;
     fz.tn_locked = 0;
     fz.tn_match = fz.tn_shown_match = tn_match(fz.tn_ft, fz.tn_pt, fz.tn_f, fz.tn_p);
+    music_set_duck(1);
     fz_goto(FZS_TUNE);
 }
 
 static void tn_lock(void)
 {
     fz.tn_locked = 1;
+    music_set_duck(0);
     int y = tn_yield(fz.tn_match);
-    sfx_play(fz.tn_match >= 90 ? SFX_PERFECT : SFX_CONFIRM);
+    sfx_play(fz.tn_match >= 90 ? SFX_TUNE_LOCK : SFX_CONFIRM);
     if (fz.tn_return < 0) fz_exit();   /* opened on its own (crafting): back to the field */
     else fz_goto(fz.tn_return);
     if (fz.tn_done) fz.tn_done(y);
@@ -1157,8 +1164,9 @@ static void tn_update(void)
     if (key_rep(KEY_DOWN)) fz.tn_p = (fz.tn_p + TN_PHASES - 1) % TN_PHASES;
     int changed = old_f != fz.tn_f || old_p != fz.tn_p;
     if (changed) {
-        sfx_play(SFX_CURSOR);
         fz.tn_match = tn_match(fz.tn_ft, fz.tn_pt, fz.tn_f, fz.tn_p);
+        int note = 54 + fz.tn_f * 2 + (fz.tn_match >= 88 ? 12 : 0);
+        sfx_play_tone(note, 4, 6 + fz.tn_match / 22, fz.tn_match >= 88 ? 2 : 1, 0);
         tn_draw_scope();
         tn_draw_text();
     }
@@ -1485,7 +1493,7 @@ static void lm_start_weave(void)
     fz.lm_state = LM_SPIN;
     fz.lm_timer = 0;
     fzp_clear();
-    sfx_play(SFX_CHARGE);
+    sfx_play(SFX_LOOM_SPIN);
     fz.redraw = 1;
 }
 
@@ -1493,9 +1501,11 @@ static void lm_update(void)
 {
     if (fz.lm_state == LM_SPIN) {
         int t = ++fz.lm_timer;
-        if (t == LM_REEL1_STOP || t == LM_REEL2_STOP) sfx_play(SFX_BUMP);
+        if (t > 20 && t < LM_REEL2_STOP && (t & 15) == 0)
+            sfx_play_tone(56 + t / 10, 3, 6, 1, 6);
+        if (t == LM_REEL1_STOP || t == LM_REEL2_STOP) sfx_play(SFX_SWITCH);
         if (fz.lm_res.hit) {
-            if (t == LM_REEL2_STOP + 4) sfx_play(SFX_SPARKLE);
+            if (t == LM_REEL2_STOP + 4) sfx_play(SFX_EVO_FLASH);
             if (t > LM_REEL2_STOP && t <= LM_REVEAL) set_brightness((t - LM_REEL2_STOP) * 16 / (LM_REVEAL - LM_REEL2_STOP));
             if (t > LM_REVEAL) set_brightness(clampi(16 - (t - LM_REVEAL), 0, 16));
             if (t == LM_REVEAL) {
@@ -1509,8 +1519,9 @@ static void lm_update(void)
                     if (p) p->grav = 12;
                 }
             }
+            if (t == LM_REVEAL + 24) sfx_play_cry(fz.lm_res.species, CRY_HAPPY);
         } else if (t == LM_REEL2_STOP + 6) {
-            sfx_play(SFX_MISS);
+            sfx_play(SFX_EVO_CANCEL);
             for (int i = 0; i < 16; i++) {
                 int a = (int)rng_range(256);
                 FzPart *p = fzp_spawn(FZ_LOOM_X + fz_sin[(a + 64) & 255] * FZ_LOOM_RING_R / 256,
@@ -1542,10 +1553,11 @@ static void lm_update(void)
             sfx_play(SFX_ERROR);
         } else {
             fz.lm_types[fz.lm_n++] = (u8)t;
-            sfx_play(SFX_CONFIRM);
+            sfx_play(SFX_EQUIP);
         }
     }
-    if (old != fz.lm_cursor || old_stake != fz.lm_stake) sfx_play(SFX_CURSOR);
+    if (old_stake != fz.lm_stake) sfx_play(SFX_TAB);
+    else if (old != fz.lm_cursor) sfx_play(SFX_CURSOR);
     if (old != fz.lm_cursor || old_stake != fz.lm_stake || old_n != fz.lm_n) fz.redraw = 1;
     if (key_hit(KEY_START) || key_hit(KEY_SELECT)) {
         lm_start_weave();

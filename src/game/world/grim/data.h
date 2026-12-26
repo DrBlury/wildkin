@@ -21,89 +21,133 @@
  */
 
 static const char *const ASHEN_FIELDS_ROWS[] = {
-    "PPTPPPPTPPPPTPPPPTPP==TPPPPTPPPPTPPPPTPPPPPP",
-    "pptpppptpppptpppptpp==tpppptpppptpppptpppppp",
-    "PP..................==....................PP",
-    "pp...,,,,,,.........==.......CCCCCCCCCCC..pp",
-    "PP....,,,,,,,,......==.......ccccccccccc..PP",
-    "pp.,,,,,,,,,,,,..T..==..T....ccccccccccc..pp",
-    "PP.,,,,,,,,,,,,..t..==..t.................PP",
-    "pp.,,,,,,,,,,,,,....==.............,,.,...pp",
-    "PP..,,,,,,,,,,,.....==...........,,,,,,,..PP",
-    "pp.,,,,,,,,,,,,,....==..........,,,,,,T,..pp",
-    "PP.,,,,,,,,,,,,.....==...........,,,,,t,..PP",
-    "pp....,,,,,,,,,.....=========...,,,,,,,,,.pp",
-    "PP..................=========...,,,,,,,,,.PP",
-    "ppLLLLLLLLLLLLLLL].........==...,,,,,,,,,.pp",
-    "PP.......................P.==....,,,,,,,,.PP",
-    "pp.....######............p.==...,,,,,,,,..pp",
-    "PP.....######..........T...==....,,,,,,...PP",
-    "pp..::::::::::::.......t...==.....,,,,,...pp",
-    "PP.::::::::::::.:..........==....T........PP",
-    "pp.:::ee:::::::::..........==....t........pp",
-    "PP.::::::::::::::..........=================",
-    "pp..::::::::::::..P........=================",
-    "PP.:::::::::ee::..p....,.,,,,,,,,,........PP",
-    "pp.T.::::::::::.......,,,,,,,,,,,,,,.,....pp",
-    "PP.t....:.::::.......,,,,,,,,,,,,,,,,.....PP",
-    "pp....,.,,,,,,.......,,,,,,,,,,,,,,,,,....pp",
-    "PP...,,,,,,,,,,T,......,,,,,,,,,,,,,,.,...PP",
-    "pp..,,,,,,,,,,,t.........,,,,,,,,.,,,,,,,.pp",
-    "PP..,,,,,,,,,,,,,........::::::::,,,,,,,P.PP",
-    "pp..,,,,,,,,,,,,,,.......:::ee:::,,,,,,,p,pp",
-    "PP.,,,,,,,,,,,,,,,.T......::ee:::,,,,,,,,,PP",
-    "pp.,,,,,,,,,,,,,,,.t......:::::::,,,,,,,,,pp",
-    "PP..,,,,,,,,,,,,,..........::::..,,,,,,,,.PP",
-    "pp..,,,,,,,,,,,,,,................,,,,,,,,pp",
-    "PP...,,,,,,,,,,.,,......T.........,,,,,,,.PP",
-    "pp...,,,,,,,,,,.........t..........,,,,,..pp",
-    "PP.......,,,T........................P....PP",
-    "pp..........t........................p....pp",
-    "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
-    "pppppppppppppppppppppppppppppppppppppppppppp",
+    "PPpppPPPPPPPPPPPPPPP==PPPPPPPPPPPPPPPPPPPPPP", /*  0 */
+    "PP...ppppppppppppppp==ppppppppppppppppppppPP", /*  1 */
+    "PP..................==....................PP", /*  2 */
+    "PP..................==....................PP", /*  3 */
+    "PP..........,,......==....................PP", /*  4 */
+    "PP......,,,,,,,.....==.T..................PP", /*  5 */
+    "PP.....,,,,,,,......==.t..................PP", /*  6 */
+    "PP.....,,,,,,,......==....................PP", /*  7 */
+    "PP..,,,,,,,,,,,...=.==..........==........PP", /*  8 */
+    "PP.,,,,,,,,,,,,,,...==....................PP", /*  9 */
+    "PP..,,,,,,,,,,,,,...=............,,,,,,...PP", /* 10 */
+    "PP........,,,,......=====.......,,,,,,,,..PP", /* 11 */
+    "PP.................========...,,,,,,,,,,..PP", /* 12 */
+    "PP................==...=====..,,,,,,,,,,,.PP", /* 13 */
+    "PP..............===......====..,,,,,T,,,,,PP", /* 14 */
+    "PP.....:::::...==.......T.===..,,TTTT.,,,.PP", /* 15 */
+    "PP.....:::::..==........t..==....TTTTT....PP", /* 16 */
+    "PP........::.==............==....tTTTt....PP", /* 17 */
+    "PP...:::::::==:::..........==.....tTT.....PP", /* 18 */
+    "PP.::::ee::::::::..........==......tt.....pp", /* 19 */
+    "PP..::::::::::::...........=================", /* 20 */
+    "PP....:::::::::...........,=======.=========", /* 21 */
+    "PP.....:::::ee:...........,=,,,,,,.,,.....PP", /* 22 */
+    "PP......:::::::............=,,,,,,.,,,,,..PP", /* 23 */
+    "PP........................==,,,,,,,,,,,,..PP", /* 24 */
+    "PP.......,................=.,,,,,,,,,,....PP", /* 25 */
+    "PP.....,,,.,..............=.,,,,,,,.......PP", /* 26 */
+    "PP....,,,,.,..............=...,,,,,.......PP", /* 27 */
+    "PP...,,,,,.,,TTTTT........=...:::.......,,PP", /* 28 */
+    "PP...,,,,,,,,tTTTT,.......=::ee:::,T,,,,,,PP", /* 29 */
+    "PP....,,,,,,,,TTTt........=::ee:::,t,,,,,,PP", /* 30 */
+    "PP....,,,,,,,,ttt.........==::::::,,,,,,,.PP", /* 31 */
+    "PP...,,,,,,,,,,............=..::::,,,,,,,.PP", /* 32 */
+    "PP...,,,,,,,,,.............=........,,,,..PP", /* 33 */
+    "PP.TTT,,,..................=........,PPp..PP", /* 34 */
+    "PP.tttTT............................,pp...PP", /* 35 */
+    "PP....ttt.................................PP", /* 36 */
+    "PPt..................................PP...PP", /* 37 */
+    "PPP...PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP", /* 38 */
+    "pppppppppppppppppppppppppppppppppppppppppppp", /* 39 */
+};
+
+static const char *const ASHEN_FIELDS_ELEV[] = {
+    "00000000000000000000000000000000000000000000", /*  0 */
+    "00000000000000000000000000000000000000000000", /*  1 */
+    "00000000000000000000000000000000000000000000", /*  2 */
+    "00111111111111111100000000001111111111111100", /*  3 */
+    "00111111111111111100000000001111111111111100", /*  4 */
+    "00111111111111111100000000001111111111111100", /*  5 */
+    "00111111111111111100000000001111111111111100", /*  6 */
+    "00111111111111111100000000001111111111111100", /*  7 */
+    "001111111111111111<0000000000000^^00___00000", /*  8 */
+    "00111111111111111100000000000000000000000000", /*  9 */
+    "00111111111111111100000000000000000000000000", /* 10 */
+    "00111111111111111100000000000000000000000000", /* 11 */
+    "00111111111111111100000000000000000000000000", /* 12 */
+    "0000____________0000000000000000000000000000", /* 13 */
+    "00000000000000000000000000000000000000000000", /* 14 */
+    "00000000000000000000000000000000000000000000", /* 15 */
+    "00000000000000000000000000000000000000000000", /* 16 */
+    "00000000000000000000000000000000000000000000", /* 17 */
+    "00000000000000000000000000000000000000000000", /* 18 */
+    "00000000000000000000000000000000000000000000", /* 19 */
+    "00000000000000000000000000000000000000000000", /* 20 */
+    "00000000000000000000000000000000000000000000", /* 21 */
+    "00000000000000000000000000000000000000000000", /* 22 */
+    "00000000000000000000000000000000000000000000", /* 23 */
+    "00000000000000000000000000000000000000000000", /* 24 */
+    "00000000000000000000000000000000000000000000", /* 25 */
+    "00000000000000000000000000000000000000000000", /* 26 */
+    "00000000000000000000000000000000000000000000", /* 27 */
+    "00000000000000000000000000000000000000000000", /* 28 */
+    "00000000000000000000000000000000000000000000", /* 29 */
+    "00000000000000000000000000000000000000000000", /* 30 */
+    "00000000000000000000000000000000000000000000", /* 31 */
+    "00000000000000000000000000000000000000000000", /* 32 */
+    "00000000000000000000000000000000000000000000", /* 33 */
+    "00000000000000000000000000000000000000000000", /* 34 */
+    "00000000000000000000000000000000000000000000", /* 35 */
+    "00000000000000000000000000000000000000000000", /* 36 */
+    "00000000000000000000000000000000000000000000", /* 37 */
+    "00000000000000000000000000000000000000000000", /* 38 */
+    "00000000000000000000000000000000000000000000", /* 39 */
 };
 
 static const char *const GRAVEWOOD_ROWS[] = {
-    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-    "tttttttttttttttttttttttttttttttttttttttttttt",
-    "TTgggggggggggggggggggbbbbbgggggggggmgmmgggTT",
-    "ttggTTTTbbbgTbggggggbbTTbbbbgggggggmmmmmmgtt",
-    "TTggtttt....tbbggggbbbttTbbbbgggTTgmrrrrmmTT",
-    "ttggggggbbbbTTTgggbbbbbbtbbbbbggttmmrrrrrrtt",
-    "TTgbbbTbgggbtttbb.....bbbbbbbggggmrr~~~~~~TT",
-    "ttgbbbtbbbbgggbbbgbbbbbbbbbbbbgggmmr~~~~~~tt",
-    "TTgbbbbbbb....bbbggbbbbbbbbbgggggmrr~~~~~~TT",
-    "ttgbbTTTTbbbbbbTbggggggbbbgggggggmrr~~~~~~tt",
-    "TTgbbttttbbbbbbtbgggggTgggTTgggggmrr~~~~~~TT",
-    "ttggbbbbbbbbbbbbgg....tggTttgggggmrr~~~~~~tt",
-    "TTggggbbbbbbbbgggggggggggtggg.....mrrrrrrrTT",
-    "ttgggggbbbbbbgggggggggggggggggggggMrrrrrrrtt",
-    "TTggggggggggggggggggggggbbbbbgggMMMMrrrrmmTT",
-    "ttgggggg========================MMMMMmmmmmtt",
-    "TTggTggg========================MMMMMmmmggTT",
-    "ttggtggg==ggggggggg==gbbbbbbbb==gMMMMgggggtt",
-    "TTgggggg==ggggggggg==gbbbbbbbb==ggMMggYgggTT",
-    "ttgggggg==ggggTgggg==gggbbbbgg==ggggggygggtt",
-    "==========ggggtgggg==ggggggggg==============",
-    "==========ggggggggg==ggggggggg==============",
-    "TTgTggggggggggggTgg==ggggggTggggggggggggggTT",
-    "ttgtggggggggggggtgg==ggggggtgggggYggggggggtt",
-    "TTggggggggggggggggg==ggggggggggggyggggggggTT",
-    "ttggggbgbgggggggggggggggggggggggggggmmgmmYtt",
-    "TTgggbbbbbgggggggggggggggggggggggggmmmmmmyTT",
-    "ttgggbbbbbbbgggggggggggggggggTgggmmmmmmmmmtt",
-    "TTggbbbbbbbbgggggggggggggggggtgggmmmmmmmmmTT",
-    "ttgbbTbbbbbbggggggggggggggggggggmmmmm~~~mmtt",
-    "TTgbbtbbbbbbggggggggggggggggggggmmmm~~~~~mTT",
-    "ttgbbbbbbbbbggggggggggggggggggggmmm~~~~~~mtt",
-    "TTgbbbbbbbbbggggggggggggggggggggmmm~~~~~~mTT",
-    "ttgbbbbbbbTbggggggggggggggggggggmmm~~~~~~mtt",
-    "TTgbbbbbbbtbggggggggggggggggggTggmmm~~~mmmTT",
-    "ttgggbbbbbggggggggggggggggggggtggmmmmmmmmmtt",
-    "TTgggbbbbggggggggggggggggggggggggmYmmmmmmmTT",
-    "ttgggggggggggggggggggggggggggggggmymmmmmmgtt",
-    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
-    "tttttttttttttttttttttttttttttttttttttttttttt",};
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /*  0 */
+    "TTtttttttTtttttttttttttTttttttttttttttttttTT", /*  1 */
+    "TTgggggggTgggggggggggggTggggggggggggggggggTT", /*  2 */
+    "TTgggggggTTTggggggggggTTTgggggggggggggggggTT", /*  3 */
+    "TTggggggTTTTTgggggggggTTTgggggggggTgggggggTT", /*  4 */
+    "TTggggggTTTTTTggggggggtTTTTggggTTTTggggmmmTT", /*  5 */
+    "TTgggggbtTTtttbggggggggTTttbbggTTtttmmmrrrTT", /*  6 */
+    "TTggggbbbttbbbbbggggggbttbbbbbgtTmmmrrr~~~TT", /*  7 */
+    "TTgggbbbbbbbbbbggbbbbbbbbbbbbbggtmmrrr~~~~TT", /*  8 */
+    "TTggTTTTgggbbbbggbbbbbbbbbbbgggggmmrr~~~~~TT", /*  9 */
+    "TTggtTTTgggbbbbggggbbbbbbbbbbggggggrr~~~~~TT", /* 10 */
+    "TTgggtTTggbbbbgggggggbbbbbbbbgggggggrrrr~~TT", /* 11 */
+    "TTggggtttbbbbgggggggggbbbbbbbgggggggmmmrrrTT", /* 12 */
+    "TTgggggggbbbgggggggggggggggggggggggggmmmmmTT", /* 13 */
+    "TTgggggggggggggggggggggggggggmmgggggggggggTT", /* 14 */
+    "TTggggggggggg===g=======gggggmmmmmmmggggggTT", /* 15 */
+    "TTggggggg=====================mmmmmmmgggggTT", /* 16 */
+    "TTggggggg======gggg==g========mmmmggggggggTT", /* 17 */
+    "TTgggggg===gggggggg==bbbbbbb===mmmggggggggTT", /* 18 */
+    "ttgggggg===ggTggggg==gggggbb====ggggggggggtt", /* 19 */
+    "==========ggTTggggg==gggggggg===============", /* 20 */
+    "==========ggTTTTggg==ggggggggg==============", /* 21 */
+    "TTgggggggggTTTTtggg==gggggggggggggggggggggTT", /* 22 */
+    "TTgggggggggttttgggg==gggggggggggggggggggggTT", /* 23 */
+    "TTggggggggggggggggg==ggggggggggggggYYYggggTT", /* 24 */
+    "TTgggggbbbggggggggg==gggggggggggggYYYYggggTT", /* 25 */
+    "TTggggbbbbggggggggg==gggggggggggggYYyyygggTT", /* 26 */
+    "TTggggbbbbggggggggggggggggggggggggyymmmgggTT", /* 27 */
+    "TTggbbbbbbgggggggggggggggggggggggggmmmmmggTT", /* 28 */
+    "TTgbbbbbbbbggggggggggggggggggggggggmmmmmmmTT", /* 29 */
+    "TTgbbbbbbbbggggggggggggggggggggggggmm~~~~mTT", /* 30 */
+    "TTgbbbbbbbbgggggggggggggggggggggggmm~~~~~~TT", /* 31 */
+    "TTgbbbbbbbbggggggggggggggggggggggmmmm~~~~~TT", /* 32 */
+    "TTgbbbgbbbbggggggggggggggggggggggmmmm~~~~~TT", /* 33 */
+    "TTggggggbbbggggggggggggggggggggggmmmm~~~~mTT", /* 34 */
+    "TTgggggggbgggggggggggggggggggggYYYmmmmmmmmTT", /* 35 */
+    "TTgggggggggggggggggggggggggggggYYYYmmmggggTT", /* 36 */
+    "TTgggggggggggggggggggggggggggggyyyyyggggggTT", /* 37 */
+    "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT", /* 38 */
+    "tttttttttttttttttttttttttttttttttttttttttttt", /* 39 */
+};
 
 /* DUSKMERE (44 x 40): a stilt town on peat isles in the black mere
  * (docs/ELEVATION.md). The SQUARE ISLE (height 1) at the end of the
@@ -373,16 +417,16 @@ static const char *const DUSK_HOUSE_ROWS[] = {
 /* ---------------- ASHEN FIELDS ---------------- */
 
 static const DecorPlace ASHEN_FIELDS_DECOR[] = {
-    DP(GR_SIGN, 19, 3), DP(GR_SIGN, 40, 18), DP(GR_MEMORIAL, 22, 8),
-    /* the burnt farmstead */
-    DP(GR_CART, 9, 17), DP(GR_STUMP, 5, 16), DP(GR_STUMP, 14, 15), DP(GR_BONES, 12, 20),
-    DP(GR_BONES, 30, 8), DP(GR_BONES, 8, 33), DP(GR_BONES, 38, 24),
-    DP(GR_SHRUB, 16, 9), DP(GR_SHRUB, 26, 7), DP(GR_SHRUB, 5, 21), DP(GR_SHRUB, 31, 34),
-    DP(GR_SHRUB, 18, 27),
-    /* the ash farmer's pumpkin patch */
-    DP(GR_PUMPKIN, 26, 34), DP(GR_PUMPKIN, 27, 34), DP(GR_PUMPKIN, 28, 34),
-    DP(GR_PUMPKIN, 26, 36), DP(GR_PUMPKIN, 28, 36),
-    DP(GR_WISP, 10, 30), DP(GR_WISP, 36, 12),
+    DP(GR_SIGN, 19, 3), DP(GR_SIGN, 40, 18), DP(GR_MEMORIAL, 22, 8), DP(GR_CART, 9, 17),
+    DP(GR_STUMP, 5, 16), DP(GR_STUMP, 14, 15), DP(GR_STUMP, 36, 26), DP(GR_LANTERN, 19, 7),
+    DP(GR_LANTERN, 22, 13), DP(GR_LANTERN, 31, 7), DP(GR_LANTERN, 34, 7), DP(GR_LANTERN, 39, 19),
+    DP(GR_LANTERN, 25, 34), DP(GR_BONES, 12, 20), DP(GR_BONES, 30, 9), DP(GR_BONES, 8, 33),
+    DP(GR_BONES, 38, 24), DP(GR_BONES, 14, 6), DP(GR_SHRUB, 16, 9), DP(GR_SHRUB, 26, 7),
+    DP(GR_SHRUB, 5, 21), DP(GR_SHRUB, 31, 34), DP(GR_SHRUB, 18, 27), DP(GR_FENCE, 24, 33),
+    DP(GR_FENCE, 25, 33), DP(GR_FENCE, 29, 33), DP(GR_FENCE, 30, 33), DP(GR_PUMPKIN, 26, 34),
+    DP(GR_PUMPKIN, 27, 34), DP(GR_PUMPKIN, 28, 34), DP(GR_PUMPKIN, 26, 36), DP(GR_PUMPKIN, 28, 36),
+    DP(GR_GRAVE, 34, 5), DP(GR_CROSS, 36, 5), DP(GR_WISP, 10, 30), DP(GR_WISP, 36, 12),
+    DP(GR_WISP, 29, 29),
 };
 static const MapObj ASHEN_FIELDS_OBJS[] = { OBJ(BERRY, 16, 20, 30), OBJ(BERRY, 31, 14, 31) };
 
@@ -397,23 +441,21 @@ static const WildSlot WILD_ASHEN[] = {
 /* ---------------- GRAVEWOOD ---------------- */
 
 static const DecorPlace GRAVEWOOD_DECOR[] = {
-    DP(GR_SIGN, 3, 19), DP(GR_SIGN, 41, 18), DP(GR_SIGN, 9, 10),
-    /* the cemetery railing, with its gate at x 19-20 */
-    DP(GR_FENCE, 13, 25), DP(GR_FENCE, 14, 25), DP(GR_FENCE, 15, 25), DP(GR_FENCE, 16, 25),
-    DP(GR_FENCE, 17, 25), DP(GR_FENCE, 18, 25), DP(GR_FENCE, 21, 25), DP(GR_FENCE, 22, 25),
-    DP(GR_FENCE, 23, 25), DP(GR_FENCE, 24, 25), DP(GR_FENCE, 25, 25), DP(GR_FENCE, 26, 25),
-    DP(GR_FENCE, 27, 25),
-    DP(GR_GRAVE, 14, 27), DP(GR_CROSS, 16, 27), DP(GR_GRAVE, 18, 27),
-    DP(GR_CROSS, 22, 27), DP(GR_GRAVE, 24, 27), DP(GR_GRAVE, 26, 27),
-    DP(GR_CROSS, 14, 29), DP(GR_GRAVE, 16, 29), DP(GR_GRAVE, 18, 29),
-    DP(GR_GRAVE, 22, 29), DP(GR_CROSS, 24, 29), DP(GR_GRAVE, 26, 29),
-    DP(GR_GRAVE, 14, 31), DP(GR_GRAVE, 16, 31), DP(GR_CROSS, 18, 31),
-    DP(GR_GRAVE, 22, 31), DP(GR_GRAVE, 24, 31), DP(GR_CROSS, 26, 31),
-    DP(GR_CROSS, 14, 33), DP(GR_GRAVE, 16, 33), DP(GR_GRAVE, 18, 33),
-    DP(GR_CROSS, 22, 33), DP(GR_GRAVE, 24, 33), DP(GR_GRAVE, 26, 33),
-    DP(GR_SHRUB, 12, 30), DP(GR_SHRUB, 28, 31), DP(GR_SHRUB, 12, 34),
-    DP(GR_BONES, 33, 4), DP(GR_STUMP, 17, 5), DP(GR_STUMP, 28, 12),
-    DP(GR_WISP, 24, 30), DP(GR_WISP, 15, 12), DP(GR_WISP, 37, 15),
+    DP(GR_SIGN, 3, 19), DP(GR_SIGN, 41, 18), DP(GR_SIGN, 9, 10), DP(GR_FENCE, 13, 25),
+    DP(GR_FENCE, 14, 25), DP(GR_FENCE, 15, 25), DP(GR_FENCE, 16, 25), DP(GR_FENCE, 17, 25),
+    DP(GR_FENCE, 18, 25), DP(GR_FENCE, 21, 25), DP(GR_FENCE, 22, 25), DP(GR_FENCE, 23, 25),
+    DP(GR_FENCE, 24, 25), DP(GR_FENCE, 25, 25), DP(GR_FENCE, 26, 25), DP(GR_FENCE, 27, 25),
+    DP(GR_LANTERN, 18, 24), DP(GR_LANTERN, 21, 24), DP(GR_LANTERN, 9, 18), DP(GR_LANTERN, 31, 18),
+    DP(GR_LANTERN, 11, 11), DP(GR_LANTERN, 39, 19), DP(GR_GRAVE, 14, 27), DP(GR_CROSS, 16, 27),
+    DP(GR_GRAVE, 18, 27), DP(GR_CROSS, 22, 27), DP(GR_GRAVE, 24, 27), DP(GR_GRAVE, 26, 27),
+    DP(GR_CROSS, 14, 29), DP(GR_GRAVE, 16, 29), DP(GR_GRAVE, 18, 29), DP(GR_GRAVE, 22, 29),
+    DP(GR_CROSS, 24, 29), DP(GR_GRAVE, 26, 29), DP(GR_GRAVE, 14, 31), DP(GR_GRAVE, 16, 31),
+    DP(GR_CROSS, 18, 31), DP(GR_GRAVE, 22, 31), DP(GR_GRAVE, 24, 31), DP(GR_CROSS, 26, 31),
+    DP(GR_CROSS, 14, 33), DP(GR_GRAVE, 16, 33), DP(GR_GRAVE, 18, 33), DP(GR_CROSS, 22, 33),
+    DP(GR_GRAVE, 24, 33), DP(GR_GRAVE, 26, 33), DP(GR_MEMORIAL, 20, 35), DP(GR_SHRUB, 12, 30),
+    DP(GR_SHRUB, 28, 31), DP(GR_SHRUB, 12, 34), DP(GR_BONES, 33, 4), DP(GR_STUMP, 17, 5),
+    DP(GR_STUMP, 28, 12), DP(GR_STUMP, 6, 17), DP(GR_WISP, 24, 30), DP(GR_WISP, 15, 12),
+    DP(GR_WISP, 37, 15), DP(GR_WISP, 35, 31),
 };
 static const MapObj GRAVEWOOD_OBJS[] = { OBJ(BERRY, 5, 23, 32), OBJ(BERRY, 28, 8, 33),
     OBJ(LADDER, 10, 12, 0) };
@@ -469,7 +511,7 @@ static const DecorPlace DUSK_SHOP_DECOR[] = {
 };
 static const DecorPlace APOTHECARY_DECOR[] = {
     DP(SPECIMEN_SHELF, 0, 1), DP(BOOKSHELF_SMALL, 2, 1), DP(SPECIMEN_SHELF, 8, 1),
-    DP(FIREPLACE, 4, 1), DP(SACKS_IN, 10, 2), DP(PLANT, 0, 6), DP(SMALL_PLANT, 10, 7),
+    DP(FIREPLACE, 4, 1), DP(CAULDRON, 6, 2), DP(SACKS_IN, 10, 2), DP(PLANT, 0, 6), DP(SMALL_PLANT, 10, 7),
     DP(TABLE, 7, 5), DP(CHAIR, 7, 4),
 };
 static const DecorPlace DUSK_HOUSE_DECOR[] = {
@@ -541,46 +583,89 @@ static const char *const ACCORD_GATE_ROWS[] = {
 };
 static const MapObj ACCORD_GATE_OBJS[] = { OBJ(LADDER, 6, 1, 0), OBJ(LADDER, 6, 8, 0) };
 static const char *const HOLLOW_DOWNS_ROWS[] = {
-    "CCCCCCCCCCCCCCCCCCCCddCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "cccccccccccccccccccc..cccccccccccccccccccccccccccccccccccccc",
-    "C...................==.....................................C",
-    "c...................==.....................................c",
-    "C...................==.....................................C",
-    "c....,,,,,,,,,,,,...==.....................................c",
-    "C....gggggggggggg...==.....................................C",
-    "c....,,,,,,,,,,,,...==.......==............................c",
-    "C....,,,,,,,,,,,,...==.......==............................C",
-    "c....gggggggggggg...==......................dddmmmmmmm.....c",
-    "C....,,,,,,,,,,,,...==..ggggg==ggggggggg...dddmmmmmmmm.....C",
-    "c....,,,,,,,,,,,,...==..ggggg==ggggggggg..dddmmmmmmmmm.....c",
-    "C.ggggggggg==gggggg.==.......................mmmmmmmmm.....C",
-    "c.ggggggggg==gggggg.==.......................mmmmmmmmm.....c",
-    "C....,,,,,,,,,,,,...==.............bbbbbbbbbbmmmmmmmmm.....C",
-    "c....gggggggggggg...==.............bbbbbbbbbbmmmmmmmmm.....c",
-    "C....,,,,,,,,,,,,...==.............bbbbbbbbbbmmmmmmmmm.....C",
-    "c....,,,,,,,,,,,,...==.............bbbbbbbbbbmmmmmmmmm.....c",
-    "C....gggggggggggg...==.............bbbbbbbbbbbbbb..........C",
-    "c...................==.............bbbbbbbbbbbbbb..........c",
-    "C...................==.............bbbbbbbbbbbbbb..........C",
-    "c...................==.............bbbbbbbbbbbbbb..........c",
-    "C...................==.............bbbbbbbbbbbbbb..........C",
-    "c...................==.............bbbbbbbbbbbbbb..........c",
-    "C...................==..ggggg==gggggggggbbbbbbbbb..........C",
-    "c...................==..ggggg==gggggggggbbbbbbbbb..........c",
-    "C...................==.............bbbbbbbbbbbbbb..........C",
-    "c.ggggggggg==gggggg.==.............bbbbbbbbbbbbbb..........c",
-    "C.gmmmmmmmm==gggggg.==.............bbbbbbbbbbbbbb..........C",
-    "c..mmmmmmmm.........==.............bbbbbbbbbbbbbb..........c",
-    "C..mmmmmmmm.........==.............bbbbbbbbbbbbbb..........C",
-    "c..mmmmmmmm.........==.............bbbbbbbbbbbbbb..........c",
-    "C..mmmmmmmm.........==.............bbbbbbbbbbbbbb..........C",
-    "c..mmmmmmmm.........==.....................................c",
-    "C..mmmmmmmm.........==.....................................C",
-    "c...................==.....................................c",
-    "C...................==.....................................C",
-    "c...................==.....................................c",
-    "CCCCCCCCCCCCCCCCCCCC==CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC",
-    "cccccccccccccccccccc==cccccccccccccccccccccccccccccccccccccc",
+    "CCCCCCCCCCCCCCCCCCCCddCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", /*  0 */
+    "ccccccccccccccccccc...cccccccccccccccccccccccccccccccccccccc", /*  1 */
+    "C..TTT..............==.....................................C", /*  2 */
+    "C.TtttT.............==...............................TTT...C", /*  3 */
+    "C.T...TT,,..........==..............................TTTTTTTT", /*  4 */
+    "C.t...tt,,,.........==..............................TTTTTTTt", /*  5 */
+    "C......,,,,,,,,.....==..............................tTTTTTTC", /*  6 */
+    "C.....,,,,,,,,,,....==........................mmmmm..TTTtttC", /*  7 */
+    "C.....,,=,,,,,,,....==......====.............mmmmmmm.ttt...C", /*  8 */
+    "C......,=,,.........============gg.........dddmmm~~~~~mm...C", /*  9 */
+    "C.......==..........==========ggggg.........ddmmm~~~~~mm...C", /* 10 */
+    "C.......g==.gggg....==.gggggggggg...........ddmmm~~~~mm....C", /* 11 */
+    "C......gg==ggggg....==....gggggggg..........ddmmmmm~m......C", /* 12 */
+    "C.....gggg============.....ggggggg..........ddmmmm.........C", /* 13 */
+    "C.......g,gggggg...===......................dd.............C", /* 14 */
+    "C.....,,,,,,gg.....==......mm...............dd.............C", /* 15 */
+    "C....,,,,,,,,,,,,..==..............bbbb..bbbdd.............C", /* 16 */
+    "C.....,,,,,...,,...==......mm.....bbbbbbbbbbddbb.....T.....C", /* 17 */
+    "C......,,,,,,,.....==......mm......bbbbbbdddddbbb...TTT....C", /* 18 */
+    "C......,,,,,,......==......mm.......ddddddddddbb....TTTT...C", /* 19 */
+    "C......,,,.........=dddddddmmddddddddddddd........TTTTTT...C", /* 20 */
+    "C..................=dddddddmmdddddddddbbbbbbb.....TTTTTTT..C", /* 21 */
+    "C..................===mmmmmmmgm.......bbbbbbb==...tTTtTTT..C", /* 22 */
+    "C...................==..mm~mmgg.........bbbbb==....tt.ttt..C", /* 23 */
+    "C................TT.==..g~~mm~gg............===............C", /* 24 */
+    "C..............TTTT.==.ggg~mmgggg...........===b...........C", /* 25 */
+    "C............TTTTTT.==.ggggmmgggg......b...b==bb...........C", /* 26 */
+    "C............tttttt.==.....mmgggg....bbbbbb===bb...........C", /* 27 */
+    "C...........===========....mm.......bbbbbbb===b............C", /* 28 */
+    "C.......mmm==m..t...===....mm......b.b.b=====bb............C", /* 29 */
+    "C......mmmmmmm.......=================.======bbb...........C", /* 30 */
+    "C......~mmmmmm.......=================.===bbbbb............C", /* 31 */
+    "C....m.~~mmmmmm......==...,,,,,,,,.......bbbbb...YYYYYYYYYYC", /* 32 */
+    "C...m..~~~mmmmmm.....==,,,,,,,,,,........bbbbb...YYYYYYYYYYY", /* 33 */
+    "C....~~~~~mmmmmm.....==.,,,,,,,,,,.........b.....yYYYYYYYYYy", /* 34 */
+    "C..YYYYYYYmmm.......===.....,,,,,,................yYYYYYYyyC", /* 35 */
+    "C..YYYYYYYY.........===............................YYYYYY..C", /* 36 */
+    "C..yyyyyyyy.........==.............................yyyyyy..C", /* 37 */
+    "CCCCCCCCCCCCCCCCCCCC==CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC", /* 38 */
+    "cccccccccccccccccccc==cccccccccccccccccccccccccccccccccccccc", /* 39 */
+};
+
+static const char *const HOLLOW_DOWNS_ELEV[] = {
+    "000000000000000000000000000000000000000000000000000000000000", /*  0 */
+    "000000000000000000000000000000000000000000000000000000000000", /*  1 */
+    "000000000000000000000000000000000000000000000000000000000000", /*  2 */
+    "000000000000000000000000000000000000000000000000000000000000", /*  3 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  4 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  5 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  6 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  7 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  8 */
+    "000111111111111110000000000000000001111111111111111111111000", /*  9 */
+    "000111111111111110000000000000000001111111111111111111111000", /* 10 */
+    "00000__00^^00__000000000000000000001111111111111111111111000", /* 11 */
+    "000000000000000000000000000000000001111111111111111111111000", /* 12 */
+    "000000000000000000000000000000000001111111111111111111111000", /* 13 */
+    "00000000000000000000000000000000000000___000^^000___00000000", /* 14 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 15 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 16 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 17 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 18 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 19 */
+    "0000000000000000000000>100000001<000000000000000000000000000", /* 20 */
+    "0000000000000000000000>100000001<000000000000000000000000000", /* 21 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 22 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 23 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 24 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 25 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 26 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 27 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 28 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 29 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 30 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 31 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 32 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 33 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 34 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 35 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 36 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 37 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 38 */
+    "000000000000000000000000000000000000000000000000000000000000", /* 39 */
 };
 static const char *const WAYCHAPEL_ROWS[] = {
     "WWWWWWWWWWWWW",
@@ -614,19 +699,23 @@ static const char *const BARROW_B_ROWS[] = {
     ".............",
     "......D......",};
 static const DecorPlace HOLLOW_DOWNS_DECOR[] = {
-    DP(GR_LANTERN, 12, 29),
-    DP(GR_SIGN, 19, 4), DP(GR_SIGN, 26, 19), DP(GR_GRAVE, 11, 13), DP(GR_GRAVE, 29, 10),
-    DP(GR_GRAVE, 12, 28), DP(GR_FENCE, 25, 10), DP(GR_FENCE, 26, 10), DP(GR_FENCE, 27, 10),
-    DP(GR_FENCE, 32, 10), DP(GR_FENCE, 33, 10), DP(GR_FENCE, 34, 10),
-    DP(GR_FENCE, 25, 24), DP(GR_FENCE, 26, 24), DP(GR_FENCE, 27, 24),
-    DP(GR_FENCE, 32, 24), DP(GR_FENCE, 33, 24), DP(GR_FENCE, 34, 24),
-    DP(GR_BONES, 14, 14), DP(GR_BONES, 40, 30), DP(GR_LANTERN, 30, 9),
-    DP(GR_CROSS, 9, 7), DP(GR_CROSS, 10, 7), DP(GR_CROSS, 11, 7),
-    DP(GR_CROSS, 8, 8), DP(GR_CROSS, 12, 8), DP(GR_CROSS, 7, 9),
-    DP(GR_SHRUB, 38, 18), DP(GR_STUMP, 50, 20), DP(GR_WISP, 5, 32),
+    DP(GR_LANTERN, 12, 29), DP(GR_SIGN, 19, 4), DP(GR_SIGN, 26, 19), DP(GR_GRAVE, 11, 13),
+    DP(GR_GRAVE, 29, 10), DP(GR_GRAVE, 13, 28), DP(GR_FENCE, 25, 10), DP(GR_FENCE, 26, 10),
+    DP(GR_FENCE, 27, 10), DP(GR_FENCE, 32, 10), DP(GR_FENCE, 33, 10), DP(GR_FENCE, 34, 10),
+    DP(GR_FENCE, 25, 25), DP(GR_FENCE, 26, 25), DP(GR_FENCE, 27, 25), DP(GR_FENCE, 32, 25),
+    DP(GR_FENCE, 33, 25), DP(GR_FENCE, 34, 25), DP(GR_LANTERN, 30, 9), DP(GR_LANTERN, 22, 19),
+    DP(GR_LANTERN, 32, 19), DP(GR_LANTERN, 43, 13), DP(GR_LANTERN, 46, 13), DP(GR_LANTERN, 8, 10),
+    DP(GR_LANTERN, 11, 10), DP(GR_LANTERN, 19, 36), DP(GR_LANTERN, 22, 36), DP(GR_LANTERN, 42, 9),
+    DP(GR_CROSS, 9, 7), DP(GR_CROSS, 10, 7), DP(GR_CROSS, 11, 7), DP(GR_CROSS, 8, 8),
+    DP(GR_CROSS, 12, 8), DP(GR_CROSS, 7, 9), DP(GR_MEMORIAL, 40, 7), DP(GR_MEMORIAL, 14, 25),
+    DP(GR_BELL, 31, 7), DP(GR_BONES, 14, 14), DP(GR_BONES, 40, 30), DP(GR_BONES, 47, 12),
+    DP(GR_BONES, 16, 33), DP(GR_CART, 24, 34), DP(GR_PUMPKIN, 33, 28), DP(GR_PUMPKIN, 34, 28),
+    DP(GR_SHRUB, 38, 18), DP(GR_SHRUB, 16, 22), DP(GR_SHRUB, 48, 25), DP(GR_SHRUB, 24, 14),
+    DP(GR_STUMP, 50, 20), DP(GR_STUMP, 6, 22), DP(GR_STUMP, 33, 35), DP(GR_WISP, 5, 32),
+    DP(GR_WISP, 27, 24), DP(GR_WISP, 50, 10), DP(GR_WISP, 8, 33),
 };
 static const ElevFeat HOLLOW_DOWNS_FEATS[] = {
-    EF(HIDDEN, 11, 13, 1, 1), EF(HIDDEN, 29, 10, 1, 1),
+    EF(HIDDEN, 10, 13, 1, 1), EF(HIDDEN, 28, 10, 1, 1),
     EF(HIDDEN, 4, 32, 1, 1), EF(BRIDGE_H, 24, 20, 7, 2),
 };
 static const MapObj HOLLOW_DOWNS_OBJS[] = {
@@ -662,7 +751,13 @@ static const char *const ROOT_GALLERY_ROWS[] = {
     "WWWWWWWWW......WWWWWWWWW", /* 15 */
     "WWWWWWWWWW.S..WWWWWWWWWW", /* 16 */
     "WWWWWWWWWWWWWWWWWWWWWWWW", /* 17 */};
-static const DecorPlace ROOT_GALLERY_DECOR[] = { DP(CR_PLAQUE, 14, 5) };
+static const DecorPlace ROOT_GALLERY_DECOR[] = {
+    DP(CR_PLAQUE, 14, 5), DP(CR_BRAZIER, 7, 2), DP(CR_BRAZIER, 16, 2), DP(CR_BRAZIER, 8, 12),
+    DP(CR_BRAZIER, 15, 12), DP(CR_STATUE, 6, 4), DP(CR_STATUE, 17, 4), DP(CR_URN, 5, 3),
+    DP(CR_URN, 18, 3), DP(CR_URN, 6, 10), DP(CR_URN, 17, 10), DP(CR_CANDLES, 9, 14),
+    DP(CR_CANDLES, 14, 14), DP(CR_CANDLES, 11, 2), DP(CR_SKULLS, 7, 7), DP(CR_SKULLS, 16, 7),
+    DP(CR_CHAINS, 8, 8), DP(CR_CHAINS, 15, 8),
+};
 static const char *const DUSK_VAULT_ROWS[] = {
     "WWWWWWWWWWWWWWWWWWWWWWWW", /*  0 */
     "WWWWWWWW...S....WWWWWWWW", /*  1 */

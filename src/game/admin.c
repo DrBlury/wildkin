@@ -23,7 +23,7 @@
 #define MONEY_CAP 9999999   /* the save refuses more (save_game.h) */
 #define ADMIN_COINS 10000
 #define ADM_ROWS 6          /* picker rows on screen */
-#define ADM_LIST_MAX 256
+#define ADM_LIST_MAX 512
 #define ADM_ORDER_RIGHT 188 /* the order label ends here; the count sits right of it */
 
 enum { AD_MAIN, AD_PICK, AD_QTY, AD_FORM, AD_DIALOG };
@@ -103,7 +103,7 @@ static void adm_set_species(int sp)
 }
 
 /* Moves first, empty slots last (the bout menus expect that). */
-static void moves_compact(u8 *moves, u8 *pp)
+static void moves_compact(u16 *moves, u8 *pp)
 {
     int n = 0;
     for (int i = 0; i < MAX_MOVES; i++)
@@ -119,14 +119,14 @@ static void moves_compact(u8 *moves, u8 *pp)
 }
 
 /* 1 if `move` is already in a slot other than `slot`. */
-static int moves_has_other(const u8 *moves, int slot, int move)
+static int moves_has_other(const u16 *moves, int slot, int move)
 {
     for (int i = 0; i < MAX_MOVES; i++)
         if (i != slot && moves[i] == move) return 1;
     return 0;
 }
 
-static int moves_count(const u8 *moves)
+static int moves_count(const u16 *moves)
 {
     int n = 0;
     for (int i = 0; i < MAX_MOVES; i++) n += moves[i] != MOVE_NONE;
@@ -138,13 +138,13 @@ static int moves_count(const u8 *moves)
  * potential, temperament, trait and size), then the form's lustre, moves
  * (full uses) and nickname. Met here, at this level.
  */
-static Monster admin_build_kin(int sp, int level, int lustrous, const u8 *moves, const char *name)
+static Monster admin_build_kin(int sp, int level, int lustrous, const u16 *moves, const char *name)
 {
     Monster m = monster_make(sp, level);
     m.flags = lustrous ? MF_LUSTROUS : 0;
     for (int i = 0; i < MAX_MOVES; i++) {
         int mv = moves[i];
-        m.moves[i] = mv < MOVE_COUNT ? (u8)mv : MOVE_NONE;
+        m.moves[i] = mv < MOVE_COUNT ? (u16)mv : MOVE_NONE;
         m.pp[i] = mv < MOVE_COUNT ? MOVES[mv].pp : 0;
     }
     moves_compact(m.moves, m.pp);
@@ -983,7 +983,7 @@ static void adm_pick_choose(void)
             break;
         }
         sfx_play(SFX_CONFIRM);
-        adm.draft.moves[adm.slot] = (u8)id;
+        adm.draft.moves[adm.slot] = (u16)id;
         adm.draft.pp[adm.slot] = id < MOVE_COUNT ? MOVES[id].pp : 0;
         adm.custom = 1;
         adm.state = AD_FORM;

@@ -1,16 +1,23 @@
 /*
- * Sound effects on the four DMG-style PSG channels.
+ * Sound effects & procedural monster cries on the four DMG-style PSG channels.
  *
  *   ch1  square with hardware sweep   ch2  square
- *   ch3  4-bit wave (soft pads)       ch4  noise
+ *   ch3  4-bit wave (soft pads/body)  ch4  noise
  *
  * Every effect is one to three short tracks, each a list of notes on one
  * channel. sfx_update() (called once per frame) steps the notes: it
  * starts each note (restart bit) and slides its pitch. An effect only
  * takes a channel that is idle or playing something of equal or lower
- * priority, so a text blip never cuts a level-up jingle short.
+ * priority, so a text blip never cuts a level-up jingle or monster cry short.
+ *
+ * Procedural monster cries (sfx_play_cry) synthesize a distinct multi-channel
+ * retro Game Boy cry for every species from its type(s), weight, speed,
+ * rarity, and species ID hash, with expressive modes (normal, faint, happy,
+ * fierce).
+ *
  * The effects are silent while opt.sound is 0. Music plays on Direct Sound
- * (music.c) and ducks while a fanfare (priority 5) is sounding here.
+ * (music.c) and ducks strongly during fanfares (priority 5) and gently during
+ * monster cries so every voice stays crisp and balanced.
  *
  * Host builds map the I/O registers to plain memory, so the tests run the
  * sequencer too.
@@ -37,7 +44,7 @@
 
 enum {
     SFX_NONE,
-    /* menus and field */
+    /* menus and field (original IDs preserved intact) */
     SFX_CURSOR, SFX_CONFIRM, SFX_CANCEL, SFX_ERROR, SFX_BUMP, SFX_DOOR, SFX_TEXT,
     SFX_SAVE, SFX_ITEM, SFX_HEAL, SFX_LEVEL_UP, SFX_EXCLAIM, SFX_LEDGE, SFX_GROW,
     SFX_LORE, SFX_BUY, SFX_RUSTLE,
@@ -53,18 +60,60 @@ enum {
     SFX_RUN, SFX_SEND_OUT, SFX_TRAIT, SFX_WIPE, SFX_BREAK_FREE,
     /* battle: the four newer types, halls and legends */
     SFX_HOLLOW, SFX_RELIC, SFX_METAL, SFX_ASTRAL, SFX_KNELL, SFX_BANNER, SFX_VICTORY,
+
+    /* ---- expanded UI & menu cues ---- */
+    SFX_MENU_OPEN, SFX_MENU_CLOSE, SFX_TAB, SFX_PAGE, SFX_SORT, SFX_EQUIP,
+    SFX_TYPE_KEY, SFX_ERASE,
+
+    /* ---- expanded overworld, terrain & travel ---- */
+    SFX_STEP_GRASS, SFX_STEP_STONE, SFX_STEP_WATER, SFX_STEP_SNOW,
+    SFX_STAIRS, SFX_WARP, SFX_SECRET, SFX_BIKE_BELL, SFX_SURF_WAVE,
+    SFX_ICE_SLIDE, SFX_FLY_WHOOSH, SFX_SWITCH, SFX_BOULDER,
+
+    /* ---- farm, craft, fusion, quests & world events ---- */
+    SFX_TILL, SFX_PLANT, SFX_WATER_POUR, SFX_HARVEST,
+    SFX_SIZZLE, SFX_BUBBLE, SFX_ANVIL, SFX_TUNE_LOCK, SFX_LOOM_SPIN,
+    SFX_QUEST_NEW, SFX_QUEST_DONE, SFX_CHIME_DAWN, SFX_THUNDER_DIST,
+
+    /* ---- evolution & battle UI ---- */
+    SFX_EVO_PULSE, SFX_EVO_FLASH, SFX_EVO_CANCEL,
+    SFX_HP_LOW, SFX_XP_TICK, SFX_CATCH_BOUNCE, SFX_CATCH_CLICK,
+    SFX_DEFEAT, SFX_KEEPER_POSE,
+
+    /* ---- battle move animation beats (anim.c / anim3d.c / anim_rune.c) ---- */
+    SFX_WINDUP, SFX_LAUNCH, SFX_SLASH, SFX_BITE, SFX_BEAM, SFX_SHIELD,
+    SFX_EXPLODE, SFX_VORTEX, SFX_LASER, SFX_CHIME_RUNE, SFX_QUAKE_RUMBLE,
+    SFX_HEAL_CHIME, SFX_MULTI_TICK, SFX_DEBUFF_HEX, SFX_BUFF_SURGE,
+    SFX_CRACKLE, SFX_TELEPORT_ZIP,
+    SFX_ERUPT, SFX_SHATTER, SFX_CHAIN, SFX_GRAVITY, SFX_SONIC,
+    SFX_COUNTER_GLINT, SFX_STING,
+
     SFX_COUNT
+};
+
+/* Monster cry expression modes for sfx_play_cry(species, mode). */
+enum {
+    CRY_NORMAL,   /* standard send-out / Almanac cry */
+    CRY_FAINT,    /* slowed, descending cry when a kin dozes/faints */
+    CRY_HAPPY,    /* brighter upbeat cry on evolve, befriend, fusion, naming */
+    CRY_FIERCE,   /* bolder wild encounter / Hall Master / Legend roar-cry */
 };
 
 /* ---------------- note data ---------------- */
 
 enum {
-    SN_C2 = 36, SN_D2 = 38, SN_E2 = 40, SN_F2 = 41, SN_G2 = 43, SN_A2 = 45, SN_B2 = 47,
-    SN_C3 = 48, SN_D3 = 50, SN_E3 = 52, SN_F3 = 53, SN_G3 = 55, SN_A3 = 57, SN_B3 = 59,
-    SN_C4 = 60, SN_D4 = 62, SN_E4 = 64, SN_F4 = 65, SN_G4 = 67, SN_A4 = 69, SN_B4 = 71,
-    SN_C5 = 72, SN_D5 = 74, SN_E5 = 76, SN_F5 = 77, SN_G5 = 79, SN_A5 = 81, SN_B5 = 83,
-    SN_C6 = 84, SN_D6 = 86, SN_E6 = 88, SN_F6 = 89, SN_G6 = 91, SN_A6 = 93, SN_B6 = 95,
-    SN_C7 = 96, SN_D7 = 98, SN_E7 = 100, SN_F7 = 101, SN_G7 = 103, SN_A7 = 105, SN_B7 = 107,
+    SN_C2 = 36, SN_Cs2 = 37, SN_D2 = 38, SN_Eb2 = 39, SN_E2 = 40, SN_F2 = 41, SN_Fs2 = 42,
+    SN_G2 = 43, SN_Ab2 = 44, SN_A2 = 45, SN_Bb2 = 46, SN_B2 = 47,
+    SN_C3 = 48, SN_Cs3 = 49, SN_D3 = 50, SN_Eb3 = 51, SN_E3 = 52, SN_F3 = 53, SN_Fs3 = 54,
+    SN_G3 = 55, SN_Ab3 = 56, SN_A3 = 57, SN_Bb3 = 58, SN_B3 = 59,
+    SN_C4 = 60, SN_Cs4 = 61, SN_D4 = 62, SN_Eb4 = 63, SN_E4 = 64, SN_F4 = 65, SN_Fs4 = 66,
+    SN_G4 = 67, SN_Ab4 = 68, SN_A4 = 69, SN_Bb4 = 70, SN_B4 = 71,
+    SN_C5 = 72, SN_Cs5 = 73, SN_D5 = 74, SN_Eb5 = 75, SN_E5 = 76, SN_F5 = 77, SN_Fs5 = 78,
+    SN_G5 = 79, SN_Ab5 = 80, SN_A5 = 81, SN_Bb5 = 82, SN_B5 = 83,
+    SN_C6 = 84, SN_Cs6 = 85, SN_D6 = 86, SN_Eb6 = 87, SN_E6 = 88, SN_F6 = 89, SN_Fs6 = 90,
+    SN_G6 = 91, SN_Ab6 = 92, SN_A6 = 93, SN_Bb6 = 94, SN_B6 = 95,
+    SN_C7 = 96, SN_Cs7 = 97, SN_D7 = 98, SN_Eb7 = 99, SN_E7 = 100, SN_F7 = 101, SN_Fs7 = 102,
+    SN_G7 = 103, SN_Ab7 = 104, SN_A7 = 105, SN_Bb7 = 106, SN_B7 = 107,
 };
 
 /* 11-bit square frequency for MIDI notes 36..107 (131072 / (2048 - n) Hz). */
@@ -93,7 +142,7 @@ typedef struct { u8 len, note, env, arg; s8 slide; u8 sweep; } SfxNote;
 #define REST(l)                 { l, 0, 0, 0, 0, 0 }
 #define SEND                    { 0, 0, 0, 0, 0, 0 }
 
-enum { SWAVE_SINE, SWAVE_TRI, SWAVE_COUNT };
+enum { SWAVE_SINE, SWAVE_TRI, SWAVE_BUZZ, SWAVE_HOLLOW, SWAVE_COUNT };
 
 typedef struct { u8 ch, prio; const SfxNote *notes; } SfxTrack;
 typedef struct { SfxTrack t[3]; } SfxDef;
@@ -102,9 +151,9 @@ typedef struct { SfxTrack t[3]; } SfxDef;
 static const SfxNote sfxn_cursor[] = { SQ(3, SN_E6, 0x71, 2), SEND };
 static const SfxNote sfxn_confirm[] = { SQ(3, SN_C6, 0xA1, 2), SQ(7, SN_G6, 0xA2, 2), SEND };
 static const SfxNote sfxn_cancel[] = { SQ(3, SN_G5, 0x91, 2), SQ(7, SN_C5, 0x92, 2), SEND };
-static const SfxNote sfxn_error[] = { SQ(5, SN_A3, 0xC1, 3), REST(2), SQ(9, SN_A3, 0xC2, 3), SEND };
-static const SfxNote sfxn_bump_n[] = { NZ(6, 0x74, 0xB1), SEND };
-static const SfxNote sfxn_bump_s[] = { SW(6, SN_A3, 0x91, 2, 0x1B), SEND };
+static const SfxNote sfxn_error[] = { SQ(5, SN_A3, 0xB1, 3), REST(2), SQ(9, SN_A3, 0xB2, 3), SEND };
+static const SfxNote sfxn_bump_n[] = { NZ(6, 0x74, 0xA1), SEND };
+static const SfxNote sfxn_bump_s[] = { SW(6, SN_A3, 0x81, 2, 0x1B), SEND };
 static const SfxNote sfxn_door_n[] = { NZ(3, 0x61, 0x60), NZ(3, 0x51, 0x70), NZ(3, 0x41, 0x80), NZ(9, 0x31, 0x93), SEND };
 static const SfxNote sfxn_door_s[] = { SQ(4, SN_E4, 0x62, 1), SQ(9, SN_B4, 0x63, 1), SEND };
 static const SfxNote sfxn_text[] = { SQ(2, SN_D6, 0x31, 2), SEND };
@@ -134,11 +183,13 @@ static const SfxNote sfxn_excl_b[] = { SQ(4, SN_B6, 0x71, 1), SQ(12, SN_E7, 0x72
 static const SfxNote sfxn_ledge_s[] = { SW(10, SN_G4, 0xB2, 2, 0x14), SEND };
 static const SfxNote sfxn_ledge_n[] = { REST(12), NZ(5, 0x64, 0x81), SEND };
 static const SfxNote sfxn_grow_a[] = {
-    SQ(3, SN_E6, 0xA1, 1), SQ(3, SN_G6, 0xA1, 1), SQ(3, SN_B6, 0xA1, 1), SQ(3, SN_E7, 0xA1, 1),
-    SQ(3, SN_G7, 0x91, 1), SQ(10, SN_B7, 0x83, 1), SEND };
+    SQ(4, SN_C5, 0xB1, 2), SQ(4, SN_E5, 0xB1, 2), SQ(4, SN_G5, 0xB1, 2), SQ(4, SN_C6, 0xB1, 2),
+    SQ(4, SN_E6, 0xB1, 2), SQ(4, SN_G6, 0xB1, 2), SQ(22, SN_C7, 0xB5, 2), SEND };
 static const SfxNote sfxn_grow_b[] = {
-    REST(2), SQ(3, SN_B5, 0x61, 2), SQ(3, SN_E6, 0x61, 2), SQ(3, SN_G6, 0x61, 2), SQ(3, SN_B6, 0x61, 2),
-    SQ(12, SN_E7, 0x53, 2), SEND };
+    REST(2), SQ(4, SN_G4, 0x71, 1), SQ(4, SN_C5, 0x71, 1), SQ(4, SN_E5, 0x71, 1), SQ(4, SN_G5, 0x71, 1),
+    SQ(4, SN_C6, 0x71, 1), SQ(20, SN_E6, 0x75, 1), SEND };
+static const SfxNote sfxn_grow_w[] = {
+    WV(12, SN_C3, 2, SWAVE_TRI, 0), WV(12, SN_G3, 2, SWAVE_TRI, 0), WV(24, SN_C4, 1, SWAVE_SINE, 0), SEND };
 static const SfxNote sfxn_lore_a[] = { SQ(6, SN_E6, 0xA3, 2), SQ(28, SN_B6, 0xA6, 2), SEND };
 static const SfxNote sfxn_lore_b[] = { REST(4), SQ(6, SN_B5, 0x63, 2), SQ(26, SN_E6, 0x66, 2), SEND };
 static const SfxNote sfxn_buy[] = { SQ(3, SN_B5, 0xB1, 2), SQ(14, SN_E6, 0xB3, 2), SEND };
@@ -153,7 +204,7 @@ static const SfxNote sfxn_hits_n[] = { NZ(3, 0x02, 0xF1), NZ(16, 0x55, 0xF2), SE
 static const SfxNote sfxn_hits_s[] = { SW(12, SN_G3, 0xF2, 2, 0x29), SEND };
 static const SfxNote sfxn_weak_p[] = { SQ(3, SN_C7, 0xC1, 2), SQ(10, SN_G6, 0xA2, 2), SEND };
 static const SfxNote sfxn_perf_n[] = { NZ(2, 0x00, 0xF1), NZ(4, 0x21, 0xE1), NZ(14, 0x52, 0xC2), SEND };
-static const SfxNote sfxn_perf_p[] = { SQ(2, SN_E7, 0xF1, 3), SQ(4, SN_B6, 0xD1, 2), SQ(12, SN_E7, 0xA3, 2), SEND };
+static const SfxNote sfxn_perf_p[] = { SQ(2, SN_E7, 0xE1, 3), SQ(4, SN_B6, 0xD1, 2), SQ(12, SN_E7, 0xA3, 2), SEND };
 static const SfxNote sfxn_shrug_n[] = { NZ(7, 0x66, 0x91), SEND };
 static const SfxNote sfxn_shrug_s[] = { SQS(8, SN_E3, 0x81, 1, -6), SEND };
 static const SfxNote sfxn_miss[] = { NZ(3, 0x53, 0x40), NZ(3, 0x43, 0x60), NZ(3, 0x33, 0x70), NZ(7, 0x23, 0x72), SEND };
@@ -263,11 +314,206 @@ static const SfxNote sfxn_vict_w[] = {
     WV(18, SN_C3, 1, SWAVE_TRI, 0), WV(14, SN_C3, 1, SWAVE_TRI, 0), WV(12, SN_F3, 1, SWAVE_TRI, 0),
     WV(32, SN_C3, 2, SWAVE_TRI, 0), SEND };
 
+/* ---- expanded UI & menu cues ---- */
+static const SfxNote sfxn_menu_open_a[] = { SQ(2, SN_D5, 0x71, 2), SQ(2, SN_A5, 0x81, 2), SQ(6, SN_D6, 0x82, 2), SEND };
+static const SfxNote sfxn_menu_open_n[] = { NZ(4, 0x22, 0x31), SEND };
+static const SfxNote sfxn_menu_close[] = { SQ(2, SN_A5, 0x71, 2), SQ(5, SN_D5, 0x72, 2), SEND };
+static const SfxNote sfxn_tab_s[] = { SQ(2, SN_A5, 0x71, 1), SQ(5, SN_E6, 0x82, 1), SEND };
+static const SfxNote sfxn_tab_n[] = { NZ(3, 0x12, 0x41), SEND };
+static const SfxNote sfxn_page_s[] = { SQ(2, SN_E6, 0x61, 1), SQ(4, SN_A6, 0x51, 1), SEND };
+static const SfxNote sfxn_page_n[] = { NZ(3, 0x21, 0x31), SEND };
+static const SfxNote sfxn_sort[] = {
+    SQ(2, SN_C6, 0x71, 1), SQ(2, SN_E6, 0x71, 1), SQ(2, SN_G6, 0x81, 1), SQ(6, SN_C7, 0x72, 1), SEND };
+static const SfxNote sfxn_equip_s[] = { SQ(2, SN_E5, 0x91, 2), SQ(2, SN_B5, 0xA1, 2), SQ(7, SN_E6, 0x82, 1), SEND };
+static const SfxNote sfxn_equip_n[] = { NZ(2, 0x11, 0x61), SEND };
+static const SfxNote sfxn_type_key_s[] = { SQ(2, SN_G5, 0x81, 1), SQ(3, SN_C6, 0x61, 1), SEND };
+static const SfxNote sfxn_type_key_n[] = { NZ(2, 0x21, 0x51), SEND };
+static const SfxNote sfxn_erase[] = { SQS(5, SN_F5, 0x81, 1, -18), SEND };
+
+/* ---- expanded overworld, terrain & travel ---- */
+static const SfxNote sfxn_step_grass[] = { NZ(3, 0x33, 0x31), SEND };
+static const SfxNote sfxn_step_stone[] = { NZ(2, 0x52, 0x41), SEND };
+static const SfxNote sfxn_step_water_n[] = { NZ(4, 0x23, 0x41), SEND };
+static const SfxNote sfxn_step_water_s[] = { SQS(4, SN_A5, 0x31, 1, 12), SEND };
+static const SfxNote sfxn_step_snow[] = { NZ(3, 0x13, 0x41), NZ(2, 0x24, 0x21), SEND };
+static const SfxNote sfxn_stairs_n[] = {
+    NZ(2, 0x52, 0x61), REST(3), NZ(2, 0x52, 0x61), REST(3), NZ(3, 0x42, 0x51), SEND };
+static const SfxNote sfxn_stairs_s[] = {
+    SQ(3, SN_C4, 0x51, 2), REST(2), SQ(3, SN_D4, 0x51, 2), REST(2), SQ(4, SN_E4, 0x51, 2), SEND };
+static const SfxNote sfxn_warp_w[] = {
+    WV(8, SN_C5, 2, SWAVE_SINE, 6), WV(8, SN_G5, 2, SWAVE_SINE, 8), WV(10, SN_C6, 3, SWAVE_SINE, 6), SEND };
+static const SfxNote sfxn_warp_s[] = {
+    REST(2), SQ(4, SN_G5, 0x61, 1), SQ(4, SN_C6, 0x71, 1), SQ(4, SN_E6, 0x71, 1), SQ(10, SN_G6, 0x63, 1), SEND };
+static const SfxNote sfxn_secret_a[] = {
+    SQ(4, SN_G5, 0xA1, 2), SQ(4, SN_Fs5, 0xA1, 2), SQ(4, SN_Eb5, 0xA1, 2), SQ(4, SN_A4, 0xA1, 2),
+    SQ(4, SN_Ab4, 0xA1, 2), SQ(4, SN_E5, 0xB1, 2), SQ(4, SN_Ab5, 0xB1, 2), SQ(18, SN_C6, 0xB4, 2), SEND };
+static const SfxNote sfxn_secret_b[] = {
+    REST(4), SQ(4, SN_D5, 0x61, 1), SQ(4, SN_C5, 0x61, 1), SQ(4, SN_A4, 0x61, 1),
+    SQ(4, SN_E4, 0x61, 1), SQ(4, SN_C5, 0x71, 1), SQ(4, SN_E5, 0x71, 1), SQ(16, SN_G5, 0x74, 1), SEND };
+static const SfxNote sfxn_bike_bell_a[] = {
+    SQ(3, SN_E7, 0xA1, 0), SQ(4, SN_B6, 0x72, 1), REST(2), SQ(3, SN_E7, 0xB1, 0), SQ(12, SN_B6, 0x83, 1), SEND };
+static const SfxNote sfxn_bike_bell_b[] = {
+    SQ(3, SN_B6, 0x61, 1), REST(6), SQ(14, SN_E7, 0x63, 1), SEND };
+static const SfxNote sfxn_surf_n[] = { NZ(6, 0x33, 0x4D), NZ(14, 0x32, 0x83), SEND };
+static const SfxNote sfxn_surf_w[] = { WV(18, SN_G4, 2, SWAVE_SINE, 4), SEND };
+static const SfxNote sfxn_ice_slide_s[] = {
+    SQS(6, SN_E6, 0x61, 1, 6), SQS(8, SN_B6, 0x52, 1, 4), SEND };
+static const SfxNote sfxn_ice_slide_n[] = { NZ(12, 0x11, 0x42), SEND };
+static const SfxNote sfxn_fly_n[] = {
+    NZ(5, 0x53, 0x5D), NZ(8, 0x33, 0x9D), NZ(16, 0x22, 0xA3), SEND };
+static const SfxNote sfxn_fly_s[] = { SW(14, SN_C4, 0x82, 2, 0x15), SQS(12, SN_G5, 0x62, 1, 8), SEND };
+static const SfxNote sfxn_switch_n[] = { NZ(3, 0x62, 0xA1), REST(2), NZ(3, 0x31, 0x81), SEND };
+static const SfxNote sfxn_switch_s[] = { SQ(3, SN_E4, 0x91, 2), REST(1), SQ(8, SN_B5, 0x92, 1), SEND };
+static const SfxNote sfxn_boulder_n[] = { NZ(14, 0x76, 0xA2), NZ(8, 0x77, 0x72), SEND };
+static const SfxNote sfxn_boulder_s[] = { SQS(16, SN_D2, 0x82, 3, -1), SEND };
+
+/* ---- farm, craft, fusion, quests & events ---- */
+static const SfxNote sfxn_till_n[] = { NZ(3, 0x64, 0xA1), NZ(6, 0x75, 0x81), SEND };
+static const SfxNote sfxn_till_s[] = { SW(5, SN_G3, 0x91, 2, 0x1B), SEND };
+static const SfxNote sfxn_plant_s[] = { SQ(3, SN_G5, 0x81, 2), SQ(3, SN_B5, 0x81, 2), SQ(6, SN_D6, 0x72, 2), SEND };
+static const SfxNote sfxn_plant_n[] = { NZ(4, 0x33, 0x41), SEND };
+static const SfxNote sfxn_water_pour_n[] = { NZ(16, 0x23, 0x62), SEND };
+static const SfxNote sfxn_water_pour_s[] = {
+    SQS(4, SN_G5, 0x61, 1, 14), SQS(4, SN_B5, 0x61, 1, 14), SQS(4, SN_A5, 0x51, 1, 14),
+    SQS(5, SN_D6, 0x51, 1, 14), SEND };
+static const SfxNote sfxn_harvest_a[] = {
+    SQ(3, SN_C6, 0x91, 2), SQ(3, SN_E6, 0xA1, 2), SQ(9, SN_A6, 0x92, 2), SEND };
+static const SfxNote sfxn_harvest_n[] = { NZ(4, 0x22, 0x51), SEND };
+static const SfxNote sfxn_sizzle[] = { NZ(5, 0x02, 0x61), NZ(9, 0x12, 0x72), SEND };
+static const SfxNote sfxn_bubble[] = {
+    SQS(4, SN_G4, 0x71, 2, 26), REST(2), SQS(5, SN_C5, 0x81, 2, 24), SEND };
+static const SfxNote sfxn_anvil_s[] = { SQ(2, SN_Fs7, 0xD1, 0), SQ(18, SN_Cs7, 0xA4, 0), SEND };
+static const SfxNote sfxn_anvil_b[] = { SQ(2, SN_B5, 0xA1, 1), SQ(14, SN_Fs6, 0x83, 1), SEND };
+static const SfxNote sfxn_anvil_n[] = { NZ(2, 0x01, 0xD1), NZ(6, 0x21, 0x71), SEND };
+static const SfxNote sfxn_tune_lock_a[] = {
+    SQ(4, SN_C6, 0xA1, 2), SQ(4, SN_G6, 0xA1, 2), SQ(16, SN_C7, 0xA4, 2), SEND };
+static const SfxNote sfxn_tune_lock_w[] = { WV(24, SN_C5, 1, SWAVE_SINE, 0), SEND };
+static const SfxNote sfxn_loom_spin_a[] = {
+    SQ(3, SN_C5, 0x81, 1), SQ(3, SN_E5, 0x81, 1), SQ(3, SN_G5, 0x91, 1), SQ(3, SN_B5, 0x91, 1),
+    SQ(3, SN_D6, 0xA1, 1), SQ(3, SN_G6, 0xA1, 1), SQ(10, SN_C7, 0x93, 1), SEND };
+static const SfxNote sfxn_loom_spin_w[] = { WV(26, SN_C4, 2, SWAVE_HOLLOW, 5), SEND };
+static const SfxNote sfxn_quest_new_a[] = {
+    SQ(5, SN_D5, 0xA1, 2), SQ(5, SN_Fs5, 0xA1, 2), SQ(5, SN_A5, 0xA1, 2), SQ(16, SN_D6, 0xB3, 2), SEND };
+static const SfxNote sfxn_quest_new_b[] = {
+    SQ(5, SN_A4, 0x71, 1), SQ(5, SN_D5, 0x71, 1), SQ(5, SN_Fs5, 0x71, 1), SQ(16, SN_A5, 0x73, 1), SEND };
+static const SfxNote sfxn_quest_done_a[] = {
+    SQ(5, SN_D5, 0xC1, 2), SQ(5, SN_Fs5, 0xC1, 2), SQ(5, SN_A5, 0xC1, 2), SQ(8, SN_D6, 0xC2, 2),
+    REST(2), SQ(5, SN_A5, 0xB1, 2), SQ(5, SN_B5, 0xB1, 2), SQ(26, SN_D6, 0xC5, 2), SEND };
+static const SfxNote sfxn_quest_done_b[] = {
+    SQ(5, SN_Fs4, 0x81, 1), SQ(5, SN_A4, 0x81, 1), SQ(5, SN_D5, 0x81, 1), SQ(8, SN_Fs5, 0x82, 1),
+    REST(2), SQ(5, SN_Fs5, 0x71, 1), SQ(5, SN_G5, 0x71, 1), SQ(26, SN_A5, 0x85, 1), SEND };
+static const SfxNote sfxn_quest_done_w[] = {
+    WV(23, SN_D3, 1, SWAVE_TRI, 0), REST(2), WV(10, SN_A3, 1, SWAVE_TRI, 0), WV(26, SN_D3, 2, SWAVE_TRI, 0), SEND };
+static const SfxNote sfxn_dawn_a[] = {
+    SQ(6, SN_G5, 0x82, 1), SQ(6, SN_B5, 0x82, 1), SQ(6, SN_D6, 0x92, 1), SQ(18, SN_G6, 0x84, 1), SEND };
+static const SfxNote sfxn_dawn_w[] = {
+    WV(18, SN_G4, 2, SWAVE_SINE, 0), WV(18, SN_D5, 3, SWAVE_SINE, 0), SEND };
+static const SfxNote sfxn_thunder_dist_n[] = { NZ(6, 0x64, 0x4D), NZ(28, 0x76, 0x84), SEND };
+static const SfxNote sfxn_thunder_dist_s[] = { SQS(20, SN_D2, 0x53, 3, -1), SEND };
+
+/* ---- evolution & battle UI ---- */
+static const SfxNote sfxn_evo_pulse_a[] = { SQ(3, SN_C5, 0x81, 2), SQ(4, SN_G5, 0x81, 2), SEND };
+static const SfxNote sfxn_evo_pulse_w[] = { WV(7, SN_C4, 2, SWAVE_SINE, 5), SEND };
+static const SfxNote sfxn_evo_flash_a[] = {
+    SQ(3, SN_C5, 0x91, 2), SQ(3, SN_E5, 0x91, 2), SQ(3, SN_G5, 0xA1, 2), SQ(3, SN_B5, 0xA1, 2),
+    SQ(3, SN_D6, 0xB1, 2), SQ(3, SN_G6, 0xB1, 2), SQ(14, SN_C7, 0xB3, 2), SEND };
+static const SfxNote sfxn_evo_flash_n[] = { NZ(12, 0x22, 0x4D), NZ(16, 0x11, 0x93), SEND };
+static const SfxNote sfxn_evo_cancel[] = {
+    SQ(4, SN_G5, 0x81, 2), SQ(4, SN_E5, 0x71, 2), SQ(10, SN_C5, 0x62, 2), SEND };
+static const SfxNote sfxn_hp_low[] = { SQ(4, SN_A5, 0x71, 1), REST(2), SQ(5, SN_E5, 0x61, 1), SEND };
+static const SfxNote sfxn_xp_tick[] = { SQ(2, SN_A6, 0x51, 1), SEND };
+static const SfxNote sfxn_catch_bounce_n[] = { NZ(2, 0x42, 0x81), REST(4), NZ(2, 0x52, 0x51), SEND };
+static const SfxNote sfxn_catch_bounce_s[] = { SQ(3, SN_E4, 0x71, 2), REST(3), SQ(2, SN_G4, 0x51, 2), SEND };
+static const SfxNote sfxn_catch_click_s[] = { SQ(2, SN_E6, 0xA1, 1), SQ(8, SN_B6, 0x92, 1), SEND };
+static const SfxNote sfxn_catch_click_n[] = { NZ(2, 0x11, 0x81), SEND };
+static const SfxNote sfxn_defeat_a[] = {
+    SQ(8, SN_E5, 0xA2, 2), SQ(8, SN_Eb5, 0x92, 2), SQ(8, SN_D5, 0x92, 2), SQ(26, SN_C5, 0x85, 2), SEND };
+static const SfxNote sfxn_defeat_b[] = {
+    SQ(8, SN_C5, 0x72, 1), SQ(8, SN_B4, 0x62, 1), SQ(8, SN_Bb4, 0x62, 1), SQ(26, SN_A4, 0x55, 1), SEND };
+static const SfxNote sfxn_keeper_pose_a[] = {
+    SQ(3, SN_G4, 0x91, 2), SQ(3, SN_C5, 0xA1, 2), SQ(9, SN_E5, 0x92, 2), SEND };
+static const SfxNote sfxn_keeper_pose_n[] = { NZ(4, 0x32, 0x51), SEND };
+
+/* ---- battle move animation beats ---- */
+static const SfxNote sfxn_windup_s[] = { SQS(10, SN_A3, 0x5B, 2, 12), SEND };
+static const SfxNote sfxn_windup_n[] = { NZ(8, 0x52, 0x3D), SEND };
+static const SfxNote sfxn_launch_n[] = { NZ(3, 0x31, 0x91), NZ(6, 0x22, 0x71), SEND };
+static const SfxNote sfxn_launch_s[] = { SW(8, SN_D5, 0x91, 1, 0x14), SEND };
+static const SfxNote sfxn_slash_n[] = { NZ(2, 0x01, 0xD1), NZ(6, 0x21, 0xA1), SEND };
+static const SfxNote sfxn_slash_s[] = { SQS(7, SN_E6, 0xA1, 0, -28), SEND };
+static const SfxNote sfxn_bite_n[] = { NZ(3, 0x23, 0xE1), REST(2), NZ(5, 0x44, 0xD1), SEND };
+static const SfxNote sfxn_bite_s[] = { SW(4, SN_G3, 0xC1, 2, 0x1B), REST(1), SW(6, SN_D3, 0xC1, 3, 0x1A), SEND };
+static const SfxNote sfxn_beam_a[] = {
+    SQ(3, SN_G5, 0xB0, 0), SQ(3, SN_C6, 0xC0, 0), SQS(16, SN_E6, 0xC3, 1, 3), SEND };
+static const SfxNote sfxn_beam_w[] = { WV(22, SN_C5, 1, SWAVE_BUZZ, 2), SEND };
+static const SfxNote sfxn_beam_n[] = { NZ(18, 0x18, 0x62), SEND };
+static const SfxNote sfxn_shield_a[] = {
+    SQ(3, SN_E5, 0x91, 1), SQ(3, SN_B5, 0xA1, 1), SQ(3, SN_E6, 0xA1, 1), SQ(12, SN_B6, 0x93, 1), SEND };
+static const SfxNote sfxn_shield_w[] = { WV(20, SN_E4, 2, SWAVE_HOLLOW, 0), SEND };
+static const SfxNote sfxn_explode_n[] = { NZ(3, 0x02, 0xF1), NZ(10, 0x44, 0xF2), NZ(22, 0x76, 0xD4), SEND };
+static const SfxNote sfxn_explode_a[] = { SW(14, SN_G3, 0xE2, 3, 0x2A), SEND };
+static const SfxNote sfxn_explode_w[] = { WV(24, SN_C2, 1, SWAVE_BUZZ, -3), SEND };
+static const SfxNote sfxn_vortex_n[] = { NZ(10, 0x43, 0x5D), NZ(18, 0x32, 0xA3), SEND };
+static const SfxNote sfxn_vortex_w[] = {
+    WV(8, SN_C4, 2, SWAVE_SINE, 12), WV(8, SN_G4, 1, SWAVE_SINE, -10), WV(12, SN_D4, 2, SWAVE_SINE, 8), SEND };
+static const SfxNote sfxn_laser_s[] = {
+    SQS(6, SN_C7, 0xB1, 0, -24), SQS(8, SN_G6, 0xA2, 0, -18), SEND };
+static const SfxNote sfxn_laser_b[] = { SQ(3, SN_E7, 0x71, 1), SQ(9, SN_B6, 0x62, 1), SEND };
+static const SfxNote sfxn_rune_a[] = {
+    SQ(3, SN_A5, 0x91, 1), SQ(3, SN_E6, 0x91, 1), SQ(12, SN_B6, 0x83, 1), SEND };
+static const SfxNote sfxn_rune_w[] = { WV(18, SN_A4, 2, SWAVE_HOLLOW, 2), SEND };
+static const SfxNote sfxn_quake_n[] = { NZ(10, 0x77, 0x9D), NZ(22, 0x87, 0xD3), SEND };
+static const SfxNote sfxn_quake_a[] = { SQS(12, SN_D2, 0xB2, 3, -1), SQS(14, SN_C2, 0xA3, 3, -1), SEND };
+static const SfxNote sfxn_heal_chime_a[] = {
+    SQ(4, SN_E5, 0x81, 1), SQ(4, SN_G5, 0x81, 1), SQ(4, SN_B5, 0x91, 1), SQ(12, SN_E6, 0x83, 1), SEND };
+static const SfxNote sfxn_heal_chime_w[] = { WV(22, SN_E4, 2, SWAVE_SINE, 0), SEND };
+static const SfxNote sfxn_multi_tick_n[] = { NZ(2, 0x12, 0xB1), SEND };
+static const SfxNote sfxn_multi_tick_s[] = { SQ(3, SN_G5, 0x91, 2), SEND };
+static const SfxNote sfxn_debuff_hex_a[] = {
+    SQS(6, SN_Bb5, 0x91, 1, -10), SQS(6, SN_A5, 0x81, 1, -10), SQS(10, SN_Eb5, 0x82, 1, -8), SEND };
+static const SfxNote sfxn_debuff_hex_w[] = { WV(20, SN_Eb4, 2, SWAVE_HOLLOW, -4), SEND };
+static const SfxNote sfxn_buff_surge_a[] = {
+    SQ(3, SN_D5, 0x91, 2), SQ(3, SN_A5, 0xA1, 2), SQ(3, SN_D6, 0xA1, 2), SQ(10, SN_Fs6, 0xA2, 2), SEND };
+static const SfxNote sfxn_buff_surge_w[] = { WV(18, SN_D4, 2, SWAVE_TRI, 4), SEND };
+static const SfxNote sfxn_crackle_n[] = { NZ(2, 0x08, 0xA1), REST(1), NZ(2, 0x18, 0x91), REST(1), NZ(4, 0x09, 0x81), SEND };
+static const SfxNote sfxn_crackle_s[] = { SQ(2, SN_G6, 0x91, 0), SQ(2, SN_D7, 0x81, 0), SQ(4, SN_A6, 0x71, 0), SEND };
+static const SfxNote sfxn_teleport_s[] = {
+    SQS(5, SN_C6, 0x91, 1, 22), SQS(5, SN_G6, 0x81, 1, -24), SQS(6, SN_C7, 0x72, 1, 18), SEND };
+static const SfxNote sfxn_teleport_w[] = { WV(14, SN_G5, 2, SWAVE_SINE, 14), SEND };
+static const SfxNote sfxn_erupt_n[] = { NZ(6, 0x76, 0x7D), NZ(8, 0x43, 0xF1), NZ(18, 0x65, 0xC3), SEND };
+static const SfxNote sfxn_erupt_a[] = { SQS(6, SN_C3, 0x91, 3, 18), SW(16, SN_G4, 0xD3, 2, 0x2B), SEND };
+static const SfxNote sfxn_erupt_w[] = { WV(22, SN_D3, 1, SWAVE_BUZZ, 5), SEND };
+static const SfxNote sfxn_shatter_a[] = {
+    SQ(2, SN_G7, 0xC1, 0), SQ(2, SN_D7, 0xB1, 1), SQ(2, SN_A7, 0xA1, 0),
+    SQ(2, SN_E7, 0x91, 1), SQ(4, SN_B6, 0x81, 1), SQ(7, SN_Fs7, 0x72, 1), SEND };
+static const SfxNote sfxn_shatter_n[] = { NZ(2, 0x00, 0xD1), NZ(4, 0x10, 0xA1), NZ(8, 0x18, 0x72), SEND };
+static const SfxNote sfxn_chain_a[] = {
+    SQ(2, SN_E6, 0xB1, 0), REST(1), SQ(2, SN_B6, 0xA1, 0), REST(1),
+    SQ(2, SN_Fs6, 0xB1, 0), SQ(9, SN_E5, 0x92, 0), SEND };
+static const SfxNote sfxn_chain_n[] = {
+    NZ(2, 0x09, 0xA1), REST(1), NZ(2, 0x19, 0x91), REST(1), NZ(6, 0x29, 0x82), SEND };
+static const SfxNote sfxn_gravity_w[] = {
+    WV(10, SN_G4, 1, SWAVE_SINE, -12), WV(14, SN_C4, 1, SWAVE_BUZZ, -8), SEND };
+static const SfxNote sfxn_gravity_a[] = { SQS(10, SN_C4, 0x82, 2, -14), SQS(12, SN_F3, 0xA3, 3, -6), SEND };
+static const SfxNote sfxn_gravity_n[] = { REST(4), NZ(16, 0x86, 0x73), SEND };
+static const SfxNote sfxn_sonic_a[] = {
+    SQ(3, SN_E6, 0xA1, 2), SQ(3, SN_B5, 0x91, 2), SQ(3, SN_E6, 0xA1, 2),
+    SQ(3, SN_G6, 0xA1, 2), SQ(9, SN_E6, 0x93, 2), SEND };
+static const SfxNote sfxn_sonic_w[] = {
+    WV(6, SN_E5, 1, SWAVE_SINE, 10), WV(6, SN_E5, 1, SWAVE_SINE, -10), WV(9, SN_B5, 2, SWAVE_SINE, 6), SEND };
+static const SfxNote sfxn_counter_a[] = {
+    SQ(2, SN_B6, 0xD1, 0), SQ(2, SN_Fs7, 0xE1, 0), SQ(12, SN_B7, 0xB3, 1), SEND };
+static const SfxNote sfxn_counter_b[] = {
+    REST(1), SQ(2, SN_E6, 0x91, 1), SQ(10, SN_B6, 0x83, 1), SEND };
+static const SfxNote sfxn_counter_n[] = { NZ(2, 0x01, 0xC1), NZ(5, 0x10, 0x62), SEND };
+static const SfxNote sfxn_sting_a[] = { SW(6, SN_A6, 0xB1, 0, 0x1B), SQS(4, SN_E6, 0x91, 0, -24), SEND };
+static const SfxNote sfxn_sting_n[] = { NZ(3, 0x08, 0xB1), NZ(4, 0x18, 0x81), SEND };
+
 #define T1(c, p, n)                { { { c, p, n }, { 0, 0, 0 }, { 0, 0, 0 } } }
 #define T2(c1, p1, n1, c2, p2, n2) { { { c1, p1, n1 }, { c2, p2, n2 }, { 0, 0, 0 } } }
 #define T3(c1, p1, n1, c2, p2, n2, c3, p3, n3) { { { c1, p1, n1 }, { c2, p2, n2 }, { c3, p3, n3 } } }
 
-/* Channels are 1..4; priorities 0 (text) .. 5 (fanfares). */
+/* Channels are 1..4; priorities 0 (text/steps) .. 5 (fanfares). */
 static const SfxDef SFX_DEFS[SFX_COUNT] = {
     [SFX_NONE]       = T1(0, 0, 0),
     [SFX_CURSOR]     = T1(2, 1, sfxn_cursor),
@@ -283,7 +529,7 @@ static const SfxDef SFX_DEFS[SFX_COUNT] = {
     [SFX_LEVEL_UP]   = T2(1, 5, sfxn_lvl_a, 2, 5, sfxn_lvl_b),
     [SFX_EXCLAIM]    = T2(1, 4, sfxn_excl_a, 2, 4, sfxn_excl_b),
     [SFX_LEDGE]      = T2(1, 2, sfxn_ledge_s, 4, 2, sfxn_ledge_n),
-    [SFX_GROW]       = T2(1, 4, sfxn_grow_a, 2, 4, sfxn_grow_b),
+    [SFX_GROW]       = T3(1, 5, sfxn_grow_a, 2, 5, sfxn_grow_b, 3, 5, sfxn_grow_w),
     [SFX_LORE]       = T2(1, 4, sfxn_lore_a, 2, 4, sfxn_lore_b),
     [SFX_BUY]        = T1(2, 3, sfxn_buy),
     [SFX_RUSTLE]     = T1(4, 1, sfxn_rustle),
@@ -331,6 +577,83 @@ static const SfxDef SFX_DEFS[SFX_COUNT] = {
     [SFX_TRAIT]      = T1(2, 3, sfxn_trait),
     [SFX_WIPE]       = T2(3, 3, sfxn_wipe_w, 2, 3, sfxn_wipe_s),
     [SFX_BREAK_FREE] = T2(4, 3, sfxn_break_n, 1, 3, sfxn_break_s),
+
+    /* expanded UI & menus */
+    [SFX_MENU_OPEN]  = T2(2, 2, sfxn_menu_open_a, 4, 1, sfxn_menu_open_n),
+    [SFX_MENU_CLOSE] = T1(2, 2, sfxn_menu_close),
+    [SFX_TAB]        = T2(2, 2, sfxn_tab_s, 4, 1, sfxn_tab_n),
+    [SFX_PAGE]       = T2(2, 1, sfxn_page_s, 4, 0, sfxn_page_n),
+    [SFX_SORT]       = T1(2, 2, sfxn_sort),
+    [SFX_EQUIP]      = T2(2, 2, sfxn_equip_s, 4, 2, sfxn_equip_n),
+    [SFX_TYPE_KEY]   = T2(2, 1, sfxn_type_key_s, 4, 1, sfxn_type_key_n),
+    [SFX_ERASE]      = T1(2, 1, sfxn_erase),
+
+    /* expanded overworld, terrain & travel */
+    [SFX_STEP_GRASS] = T1(4, 0, sfxn_step_grass),
+    [SFX_STEP_STONE] = T1(4, 0, sfxn_step_stone),
+    [SFX_STEP_WATER] = T2(4, 0, sfxn_step_water_n, 2, 0, sfxn_step_water_s),
+    [SFX_STEP_SNOW]  = T1(4, 0, sfxn_step_snow),
+    [SFX_STAIRS]     = T2(4, 2, sfxn_stairs_n, 2, 2, sfxn_stairs_s),
+    [SFX_WARP]       = T2(3, 3, sfxn_warp_w, 2, 3, sfxn_warp_s),
+    [SFX_SECRET]     = T2(1, 5, sfxn_secret_a, 2, 5, sfxn_secret_b),
+    [SFX_BIKE_BELL]  = T2(1, 3, sfxn_bike_bell_a, 2, 3, sfxn_bike_bell_b),
+    [SFX_SURF_WAVE]  = T2(4, 2, sfxn_surf_n, 3, 2, sfxn_surf_w),
+    [SFX_ICE_SLIDE]  = T2(2, 2, sfxn_ice_slide_s, 4, 1, sfxn_ice_slide_n),
+    [SFX_FLY_WHOOSH] = T2(4, 3, sfxn_fly_n, 1, 3, sfxn_fly_s),
+    [SFX_SWITCH]     = T2(4, 3, sfxn_switch_n, 2, 3, sfxn_switch_s),
+    [SFX_BOULDER]    = T2(4, 2, sfxn_boulder_n, 1, 2, sfxn_boulder_s),
+
+    /* farm, craft, fusion, quests & events */
+    [SFX_TILL]       = T2(4, 2, sfxn_till_n, 1, 2, sfxn_till_s),
+    [SFX_PLANT]      = T2(2, 2, sfxn_plant_s, 4, 1, sfxn_plant_n),
+    [SFX_WATER_POUR] = T2(4, 2, sfxn_water_pour_n, 2, 2, sfxn_water_pour_s),
+    [SFX_HARVEST]    = T2(2, 3, sfxn_harvest_a, 4, 2, sfxn_harvest_n),
+    [SFX_SIZZLE]     = T1(4, 2, sfxn_sizzle),
+    [SFX_BUBBLE]     = T1(2, 2, sfxn_bubble),
+    [SFX_ANVIL]      = T3(1, 3, sfxn_anvil_s, 2, 3, sfxn_anvil_b, 4, 3, sfxn_anvil_n),
+    [SFX_TUNE_LOCK]  = T2(1, 4, sfxn_tune_lock_a, 3, 4, sfxn_tune_lock_w),
+    [SFX_LOOM_SPIN]  = T2(2, 3, sfxn_loom_spin_a, 3, 3, sfxn_loom_spin_w),
+    [SFX_QUEST_NEW]  = T2(1, 4, sfxn_quest_new_a, 2, 4, sfxn_quest_new_b),
+    [SFX_QUEST_DONE] = T3(1, 5, sfxn_quest_done_a, 2, 5, sfxn_quest_done_b, 3, 5, sfxn_quest_done_w),
+    [SFX_CHIME_DAWN] = T2(2, 3, sfxn_dawn_a, 3, 3, sfxn_dawn_w),
+    [SFX_THUNDER_DIST] = T2(4, 2, sfxn_thunder_dist_n, 1, 2, sfxn_thunder_dist_s),
+
+    /* evolution & battle UI */
+    [SFX_EVO_PULSE]    = T2(2, 3, sfxn_evo_pulse_a, 3, 3, sfxn_evo_pulse_w),
+    [SFX_EVO_FLASH]    = T2(1, 4, sfxn_evo_flash_a, 4, 4, sfxn_evo_flash_n),
+    [SFX_EVO_CANCEL]   = T1(2, 3, sfxn_evo_cancel),
+    [SFX_HP_LOW]       = T1(2, 1, sfxn_hp_low),
+    [SFX_XP_TICK]      = T1(2, 1, sfxn_xp_tick),
+    [SFX_CATCH_BOUNCE] = T2(4, 2, sfxn_catch_bounce_n, 2, 2, sfxn_catch_bounce_s),
+    [SFX_CATCH_CLICK]  = T2(2, 4, sfxn_catch_click_s, 4, 4, sfxn_catch_click_n),
+    [SFX_DEFEAT]       = T2(1, 4, sfxn_defeat_a, 2, 4, sfxn_defeat_b),
+    [SFX_KEEPER_POSE]  = T2(1, 3, sfxn_keeper_pose_a, 4, 2, sfxn_keeper_pose_n),
+
+    /* battle move animation beats */
+    [SFX_WINDUP]       = T2(2, 2, sfxn_windup_s, 4, 2, sfxn_windup_n),
+    [SFX_LAUNCH]       = T2(4, 2, sfxn_launch_n, 1, 2, sfxn_launch_s),
+    [SFX_SLASH]        = T2(4, 3, sfxn_slash_n, 2, 3, sfxn_slash_s),
+    [SFX_BITE]         = T2(4, 3, sfxn_bite_n, 1, 3, sfxn_bite_s),
+    [SFX_BEAM]         = T3(1, 3, sfxn_beam_a, 3, 3, sfxn_beam_w, 4, 2, sfxn_beam_n),
+    [SFX_SHIELD]       = T2(2, 3, sfxn_shield_a, 3, 3, sfxn_shield_w),
+    [SFX_EXPLODE]      = T3(4, 3, sfxn_explode_n, 1, 3, sfxn_explode_a, 3, 3, sfxn_explode_w),
+    [SFX_VORTEX]       = T2(4, 2, sfxn_vortex_n, 3, 2, sfxn_vortex_w),
+    [SFX_LASER]        = T2(1, 3, sfxn_laser_s, 2, 2, sfxn_laser_b),
+    [SFX_CHIME_RUNE]   = T2(2, 3, sfxn_rune_a, 3, 3, sfxn_rune_w),
+    [SFX_QUAKE_RUMBLE] = T2(4, 3, sfxn_quake_n, 1, 3, sfxn_quake_a),
+    [SFX_HEAL_CHIME]   = T2(2, 3, sfxn_heal_chime_a, 3, 3, sfxn_heal_chime_w),
+    [SFX_MULTI_TICK]   = T2(4, 2, sfxn_multi_tick_n, 2, 2, sfxn_multi_tick_s),
+    [SFX_DEBUFF_HEX]   = T2(1, 2, sfxn_debuff_hex_a, 3, 2, sfxn_debuff_hex_w),
+    [SFX_BUFF_SURGE]   = T2(2, 2, sfxn_buff_surge_a, 3, 2, sfxn_buff_surge_w),
+    [SFX_CRACKLE]      = T2(4, 2, sfxn_crackle_n, 2, 2, sfxn_crackle_s),
+    [SFX_TELEPORT_ZIP] = T2(1, 2, sfxn_teleport_s, 3, 2, sfxn_teleport_w),
+    [SFX_ERUPT]        = T3(4, 3, sfxn_erupt_n, 1, 3, sfxn_erupt_a, 3, 3, sfxn_erupt_w),
+    [SFX_SHATTER]      = T2(2, 3, sfxn_shatter_a, 4, 3, sfxn_shatter_n),
+    [SFX_CHAIN]        = T2(1, 3, sfxn_chain_a, 4, 3, sfxn_chain_n),
+    [SFX_GRAVITY]      = T3(3, 3, sfxn_gravity_w, 1, 3, sfxn_gravity_a, 4, 2, sfxn_gravity_n),
+    [SFX_SONIC]        = T2(2, 3, sfxn_sonic_a, 3, 3, sfxn_sonic_w),
+    [SFX_COUNTER_GLINT] = T3(1, 3, sfxn_counter_a, 2, 3, sfxn_counter_b, 4, 3, sfxn_counter_n),
+    [SFX_STING]        = T2(1, 2, sfxn_sting_a, 4, 2, sfxn_sting_n),
 };
 
 #undef SQ
@@ -356,7 +679,15 @@ static struct {
 static u8 snd_on;      /* master enable and mixer routing written */
 static u8 sfx_on;      /* PSG channels routed to the speakers */
 static s8 sfx_wave_loaded = -1;
-static volatile u8 sfx_fanfare;   /* a priority-5 jingle is playing (music ducks) */
+static volatile u8 sfx_fanfare;     /* a priority-5 jingle is playing (music ducks strongly) */
+static volatile u8 sfx_cry_active;  /* a monster cry is playing (music ducks gently) */
+
+/* Dynamic note buffers for procedural monster cries and pitched tones. */
+static SfxNote sfx_cry_buf[4][10];
+static SfxNote sfx_tone_buf[2];
+
+/* Species info hook (wired by music_map.c once data.h / SPECIES[] is loaded). */
+static void (*sfx_species_info)(int species, int *type1, int *type2, int *weight_hg, int *speed, int *rarity);
 
 /* PSG at 100%, Direct Sound A (music) at 50% on both sides, timer 0: a
  * full-scale music mix fills half the DAC and leaves the rest to the PSG. */
@@ -374,10 +705,18 @@ static void snd_power_on(void)
 static void sfx_load_wave(int w)
 {
     static const u8 SHAPES[SWAVE_COUNT][32] = {
+        /* SWAVE_SINE */
         { 8, 9, 10, 12, 13, 14, 14, 15, 15, 15, 14, 14, 13, 12, 10, 9,
           8, 6, 5, 3, 2, 1, 1, 0, 0, 0, 1, 1, 2, 3, 5, 6 },
+        /* SWAVE_TRI */
         { 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14,
           15, 14, 13, 12, 11, 10, 9, 8, 8, 7, 6, 5, 4, 3, 2, 1 },
+        /* SWAVE_BUZZ: warm vocal saw/formant for resonant cries & beams */
+        { 15, 14, 13, 12, 10, 11, 12, 10, 8, 7, 6, 5, 7, 8, 6, 4,
+          3, 2, 1, 2, 4, 3, 2, 1, 0, 1, 2, 4, 7, 10, 13, 14 },
+        /* SWAVE_HOLLOW: odd-harmonic reed/woodwind for hollow, rune & mystic tones */
+        { 8, 12, 14, 15, 14, 12, 11, 11, 11, 12, 14, 15, 14, 12, 10, 8,
+          7, 3, 1, 0, 1, 3, 4, 4, 4, 3, 1, 0, 1, 3, 5, 7 },
     };
     if (sfx_wave_loaded == w) return;
     SREG_SND3_SEL = 0;                   /* stop; CPU writes the other bank */
@@ -467,6 +806,7 @@ static void sfx_stop_all(void)
     if (snd_on) SREG_SNDCNT_L = 0x0077;
     sfx_on = 0;
     sfx_fanfare = 0;
+    sfx_cry_active = 0;
     sfx_wave_loaded = -1;
 }
 
@@ -497,6 +837,213 @@ static void sfx_play(int id)
     }
 }
 
+/* Play a short pitched chime on ch2 (great for rising XP ticks, tuner dial,
+ * or escalating evolution flickers). Ignored if a higher-prio sound owns ch2. */
+MAYBE_UNUSED static void sfx_play_tone(int midi_note, int len, int vol, int duty, int slide)
+{
+    if (!opt.sound || len <= 0) return;
+    if (sfx_ch[1].n && sfx_ch[1].prio > 2) return;
+    sfx_power_on();
+    int v = clampi(vol, 1, 15);
+    sfx_tone_buf[0] = (SfxNote){
+        (u8)clampi(len, 1, 30),
+        (u8)clampi(midi_note, 36, 107),
+        (u8)((v << 4) | 1),
+        (u8)(duty & 3),
+        (s8)clampi(slide, -64, 64),
+        0,
+    };
+    sfx_tone_buf[1] = (SfxNote){ 0, 0, 0, 0, 0, 0 };
+    sfx_ch[1].n = sfx_tone_buf;
+    sfx_ch[1].prio = 2;
+    sfx_start_note(1);
+}
+
+/* ---------------- procedural species monster cries ---------------- */
+
+/* Per-type cry timbre table (indexed by T_BEAST..T_ASTRAL, 0..17):
+ *   base_ofs  pitch register offset in semitones
+ *   duty      ch1 square duty (0=12.5%, 1=25%, 2=50%, 3=75%)
+ *   wave      ch3 wave shape (SWAVE_*)
+ *   interval  ch2 harmony offset in semitones (0 = unison/detuned)
+ *   noise     ch4 NR43 texture byte (0 = none)
+ *   nvol      ch4 envelope byte (0 = none)
+ *   sweep     ch1 hardware sweep accent (0 = software slide only) */
+typedef struct { s8 base_ofs; u8 duty, wave; s8 interval; u8 noise, nvol, sweep; } CryTimbre;
+
+static const CryTimbre CRY_TIMBRES[18] = {
+    /*  0 BEAST  */ {   0, 2, SWAVE_BUZZ,    7, 0x54, 0x61, 0x1C },
+    /*  1 BLAZE  */ {   2, 1, SWAVE_BUZZ,    7, 0x31, 0x72, 0x15 },
+    /*  2 TIDE   */ {   3, 2, SWAVE_SINE,    5, 0x23, 0x51, 0x00 },
+    /*  3 BLOOM  */ {   5, 1, SWAVE_TRI,     4, 0x22, 0x41, 0x00 },
+    /*  4 SPARK  */ {   7, 0, SWAVE_BUZZ,   12, 0x08, 0x71, 0x00 },
+    /*  5 FROST  */ {   8, 1, SWAVE_SINE,    7, 0x10, 0x42, 0x00 },
+    /*  6 BRAWL  */ {  -3, 2, SWAVE_BUZZ,   -5, 0x64, 0x82, 0x1B },
+    /*  7 VENOM  */ {  -1, 1, SWAVE_HOLLOW,  6, 0x33, 0x61, 0x00 },
+    /*  8 STONE  */ {  -8, 3, SWAVE_BUZZ,   -7, 0x76, 0x92, 0x2B },
+    /*  9 GALE   */ {   8, 1, SWAVE_HOLLOW,  7, 0x21, 0x52, 0x15 },
+    /* 10 DREAM  */ {   6, 2, SWAVE_SINE,    4, 0x00, 0x00, 0x00 },
+    /* 11 SWARM  */ {   6, 0, SWAVE_BUZZ,    2, 0x18, 0x51, 0x00 },
+    /* 12 DUSK   */ {  -4, 1, SWAVE_HOLLOW,  3, 0x65, 0x62, 0x2C },
+    /* 13 WYRM   */ {  -6, 3, SWAVE_BUZZ,    7, 0x75, 0xA3, 0x2B },
+    /* 14 HOLLOW */ {  -2, 1, SWAVE_HOLLOW, -3, 0x76, 0x52, 0x00 },
+    /* 15 RELIC  */ {   1, 2, SWAVE_HOLLOW,  5, 0x55, 0x51, 0x00 },
+    /* 16 METAL  */ {   4, 0, SWAVE_BUZZ,    7, 0x09, 0x82, 0x00 },
+    /* 17 ASTRAL */ {   9, 2, SWAVE_SINE,   12, 0x10, 0x41, 0x00 },
+};
+
+/*
+ * Synthesize and play a distinct procedural cry for a species.
+ * Works standalone (using species hash) or enriched by SPECIES[] via the
+ * sfx_species_info hook installed by music_map_init().
+ */
+static void sfx_play_cry_raw(int species, int type1, int type2, int weight_hg, int speed, int rarity, int mode)
+{
+    if (!opt.sound || species < 0) return;
+    /* Never clobber a priority-5 victory/level-up/befriend fanfare. */
+    if ((sfx_ch[0].n && sfx_ch[0].prio >= 5) || (sfx_ch[1].n && sfx_ch[1].prio >= 5)) return;
+    sfx_power_on();
+
+    int t1 = clampi(type1, 0, 17);
+    const CryTimbre *tb = &CRY_TIMBRES[t1];
+
+    /* Deterministic hash per species so even cousins sound uniquely themselves. */
+    u32 h = ((u32)(species + 1) * 2654435761u);
+    h ^= h >> 13;
+    h *= 2246822519u;
+    h ^= h >> 16;
+
+    /* Base MIDI pitch from weight (heavier -> deeper) + type register + hash. */
+    int size_pitch = weight_hg < 80 ? 12 : weight_hg < 220 ? 7 : weight_hg < 550 ? 2 :
+                     weight_hg < 1200 ? -3 : weight_hg < 2500 ? -7 : -11;
+    int hash_pitch = (int)(h & 7) - 3;
+    int root = 62 + size_pitch + tb->base_ofs + hash_pitch;
+
+    /* Tempo (frames per syllable) from speed stat. */
+    int step = speed >= 110 ? 3 : speed >= 85 ? 4 : speed >= 60 ? 5 : 6;
+    if (rarity >= 3) step++;   /* legends & fusions have grander cadence */
+
+    /* Mode modifiers. */
+    int vol1 = 0xB0, vol2 = 0x70;
+    int slide_bias = 0;
+    if (mode == CRY_FAINT) {
+        root -= 5;
+        step = step + 2;
+        vol1 = 0x90;
+        vol2 = 0x50;
+        slide_bias = -10;
+    } else if (mode == CRY_HAPPY) {
+        root += 3;
+        if (step > 3) step--;
+        vol1 = 0xB0;
+        vol2 = 0x80;
+        slide_bias = 5;
+    } else if (mode == CRY_FIERCE) {
+        root -= 1;
+        vol1 = 0xC0;
+        vol2 = 0x80;
+    }
+    root = clampi(root, 40, 92);
+
+    /* 8 melodic/expressive contour archetypes chosen by species hash & type. */
+    static const s8 CONTOUR[8][4] = {
+        {  0,  4,  7,  2 },  /* bright chirp-call */
+        {  3,  7,  4,  0 },  /* arching howl */
+        {  0,  2,  0,  5 },  /* nimble trill-up */
+        {  5,  2, -2, -4 },  /* commanding downward roar */
+        {  0,  5,  3,  7 },  /* dual-syllable melodic cry */
+        {  2,  0,  3, -2 },  /* playful warble */
+        {  0,  7, 12,  7 },  /* crystalline/astral chime */
+        { -2,  0, -3, -5 },  /* deep tectonic growl */
+    };
+    int shape = (int)((h >> 3) & 7);
+    if (t1 == 11) shape = 2;             /* SWARM favors rapid trill */
+    else if (t1 == 8 || t1 == 13) shape = (h & 1) ? 3 : 7; /* STONE/WYRM favor roar/growl */
+    else if (t1 == 17 || t1 == 5) shape = (h & 1) ? 6 : 0; /* ASTRAL/FROST favor chime */
+
+    int n_syl = (rarity >= 3 || ((h >> 6) & 1)) ? 4 : 3;
+    int duty1 = tb->duty;
+    int duty2 = (duty1 + 1) & 3;
+    int iv = tb->interval;
+    if (type2 >= 0 && type2 < 18 && type2 != t1) {
+        /* Secondary type colors ch2 harmony interval & ch3 wave. */
+        iv = (iv + CRY_TIMBRES[type2].interval) / 2;
+        if (!iv) iv = 5;
+    }
+
+    int i1 = 0, i2 = 0, i3 = 0, i4 = 0;
+    int total_len = 0;
+    for (int s = 0; s < n_syl; s++) {
+        int last = (s == n_syl - 1);
+        int ln = last ? step * 2 + 3 : step;
+        int d = CONTOUR[shape][s];
+        if (mode == CRY_FAINT) d = -s * 2;
+        int n1 = clampi(root + d, 36, 104);
+        int sl = 0;
+        if (mode == CRY_FAINT) sl = -8 - s * 2;
+        else if (s == 0 && (h & 16)) sl = 6 + slide_bias;
+        else if (last) sl = (mode == CRY_HAPPY ? 8 : (d < 0 ? -7 : -3)) + slide_bias;
+        else sl = (CONTOUR[shape][s + 1] > d ? 5 : -5) + slide_bias;
+
+        u8 env1 = (u8)(vol1 | (last ? 3 : 1));
+        u8 sw = (s == 0 && mode != CRY_FAINT && tb->sweep) ? tb->sweep : 0;
+        sfx_cry_buf[0][i1++] = (SfxNote){ (u8)ln, (u8)n1, env1, (u8)duty1, (s8)clampi(sl, -36, 36), sw };
+
+        /* ch2: harmonic overtone / echo syllable (offset by 1-2 frames on first syllable) */
+        if (s == 0 && ((h >> 7) & 1)) {
+            sfx_cry_buf[1][i2++] = (SfxNote){ 2, 0, 0, 0, 0, 0 };
+            ln = ln > 2 ? ln - 2 : 2;
+        }
+        int n2 = clampi(n1 + iv, 36, 106);
+        u8 env2 = (u8)(vol2 | (last ? 4 : 2));
+        sfx_cry_buf[1][i2++] = (SfxNote){ (u8)ln, (u8)n2, env2, (u8)duty2, (s8)clampi(sl / 2, -24, 24), 0 };
+        total_len += (last ? step * 2 + 3 : step);
+    }
+    sfx_cry_buf[0][i1] = (SfxNote){ 0, 0, 0, 0, 0, 0 };
+    sfx_cry_buf[1][i2] = (SfxNote){ 0, 0, 0, 0, 0, 0 };
+
+    /* ch3: warm wave body / vocal resonance underneath */
+    int wshape = (type2 >= 0 && type2 < 18 && (h & 32)) ? CRY_TIMBRES[type2].wave : tb->wave;
+    int wnote = clampi(root - (root >= 60 ? 12 : 0), 36, 92);
+    int wvol = (mode == CRY_FAINT) ? 2 : (rarity >= 3 || weight_hg >= 600) ? 1 : 2;
+    int wsl = mode == CRY_FAINT ? -6 : (mode == CRY_HAPPY ? 4 : -2);
+    sfx_cry_buf[2][i3++] = (SfxNote){ (u8)clampi(total_len, 8, 44), (u8)wnote, (u8)wvol, (u8)wshape, (s8)wsl, 0 };
+    sfx_cry_buf[2][i3] = (SfxNote){ 0, 0, 0, 0, 0, 0 };
+
+    /* ch4: subtle texture (crackle / hiss / roar / flutter) if the type uses it */
+    u8 nz = tb->noise, nv = tb->nvol;
+    if (!nz && type2 >= 0 && type2 < 18) {
+        nz = CRY_TIMBRES[type2].noise;
+        nv = (u8)((CRY_TIMBRES[type2].nvol & 0xF0) ? ((CRY_TIMBRES[type2].nvol - 0x20) | 1) : 0);
+    }
+    if (mode == CRY_FIERCE && !nz) { nz = 0x65; nv = 0x72; }
+    if (nz && nv && mode != CRY_FAINT) {
+        int nlen = clampi(total_len * 2 / 3, 6, 26);
+        if (mode == CRY_FIERCE && (nv & 0xF0) < 0xC0) nv = (u8)(nv + 0x20);
+        sfx_cry_buf[3][i4++] = (SfxNote){ (u8)nlen, nz, nv, 0, 0, 0 };
+    }
+    sfx_cry_buf[3][i4] = (SfxNote){ 0, 0, 0, 0, 0, 0 };
+
+    /* Commit to channels with priority 4 (above UI/move beats, below prio-5 fanfares). */
+    for (int c = 0; c < 4; c++) {
+        if (!sfx_cry_buf[c][0].len) continue;
+        if (sfx_ch[c].n && sfx_ch[c].prio > 4) continue;
+        sfx_ch[c].n = sfx_cry_buf[c];
+        sfx_ch[c].prio = 4;
+        sfx_start_note(c);
+    }
+    sfx_cry_active = 1;
+}
+
+/* Main entry point used across the game: plays a species' procedural cry. */
+MAYBE_UNUSED static void sfx_play_cry(int species, int mode)
+{
+    int t1 = species >= 0 ? (species % 18) : 0;
+    int t2 = 0xFF, weight = 250, speed = 70, rarity = 0;
+    if (sfx_species_info) sfx_species_info(species, &t1, &t2, &weight, &speed, &rarity);
+    sfx_play_cry_raw(species, t1, t2, weight, speed, rarity, mode);
+}
+
 /* Is anything still sounding? (tests and fades) */
 static int sfx_busy(void) __attribute__((unused));
 static int sfx_busy(void)
@@ -513,10 +1060,14 @@ static void sfx_update(void)
         if (sfx_on) sfx_stop_all();
         return;
     }
-    int fanfare = 0;
-    for (int c = 0; c < 4; c++)
-        if (sfx_ch[c].n && sfx_ch[c].prio >= 5) fanfare = 1;
+    int fanfare = 0, crying = 0;
+    for (int c = 0; c < 4; c++) {
+        if (!sfx_ch[c].n) continue;
+        if (sfx_ch[c].prio >= 5) fanfare = 1;
+        if (sfx_ch[c].n >= sfx_cry_buf[c] && sfx_ch[c].n < sfx_cry_buf[c] + 10) crying = 1;
+    }
     sfx_fanfare = (u8)fanfare;
+    sfx_cry_active = (u8)crying;
     for (int c = 0; c < 4; c++) {
         if (!sfx_ch[c].n) continue;
         if (sfx_ch[c].left > 1) {

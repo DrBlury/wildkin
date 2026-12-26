@@ -501,10 +501,12 @@ def log_h(bark, bark_out, cut, cut_dk, w=32, h=16, moss=None):
     img.set(w - 4, (y0 + y1) // 2 + 1, cut_dk)
     img.set(w - 5, (y0 + y1) // 2 + 1, cut_dk)
     if moss:
-        for x in range(4, w - 8, 3):
-            img.set(x, y0, moss[1])
-            img.set(x + 1, y0, moss[0])
-            img.set(x + 1, y0 - 1, moss[1])
+        for (mx, mw) in ((6, 4), (16, 4)):
+            if mx + mw <= w - 5:
+                for x in range(mx, mx + mw):
+                    img.set(x, y0, moss[0])
+                for x in range(mx + 1, mx + mw - 1):
+                    img.set(x, y0 - 1, moss[1])
     return img.outline(bark_out)
 
 

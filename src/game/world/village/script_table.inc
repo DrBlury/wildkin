@@ -11,3 +11,4 @@
     [SCR_VASS] = scr_vass,
     [SCR_WOODWARD] = scr_woodward,
     [SCR_KID] = scr_kid,
+    [SCR_MARKET_MERCHANT] = scr_market_merchant,

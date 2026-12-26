@@ -117,6 +117,19 @@ static int time_raining_here(void)
     return wx == WX_RAIN || wx == WX_STORM;
 }
 
+static int time_snowing_here(void)
+{
+    const MapDef *m = &MAPS[cur_map];
+    if (!(m->flags & MF_OUTDOOR) || (m->flags & (MF_NIGHTLESS | MF_DEBUG))) return 0;
+    return time_weather_here(cur_map) == WX_SNOW;
+}
+
+static int time_ash_or_snow_here(void)
+{
+    int wx = time_weather_here(cur_map);
+    return wx == WX_SNOW || wx == WX_ASH;
+}
+
 /* Today's weather: dry spells make rain likelier (about 1 day in 4). */
 static u8 time_weather_fixed;   /* set: the weather stays as it is (tests, scripted days) */
 
@@ -239,7 +252,10 @@ static void time_tick(void)
     if (++gtime.frames >= 60) {
         gtime.frames = 0;
         if (++gtime.minute >= MINUTES_PER_DAY) gtime.minute = 0;
-        if (gtime.minute == DAWN_MINUTE) time_new_day();
+        if (gtime.minute == DAWN_MINUTE) {
+            time_new_day();
+            if (MAPS[cur_map].flags & MF_OUTDOOR) sfx_play(SFX_CHIME_DAWN);
+        }
     }
     time_update_tint();
 }
@@ -252,6 +268,7 @@ static void time_sleep(void)
     gtime.frames = 0;
     time_new_day();
     tint_applied = -1;
+    sfx_play(SFX_CHIME_DAWN);
     if (!warp.active)
         field_begin_warp(cur_map, player.x, player.y, player.facing);  /* fade out and in */
 }

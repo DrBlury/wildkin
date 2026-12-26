@@ -122,10 +122,11 @@ static void underworld_update(void)
         uw.current = (uw.current + move + uw.count) % uw.count;
         uw.page = 0;
         underworld_collect_exits();
+        sfx_play(SFX_CURSOR);
     } else if (page && uw.exit_count > UW_PAGE_EXITS) {
         int pages = (uw.exit_count + UW_PAGE_EXITS - 1) / UW_PAGE_EXITS;
         uw.page = (uw.page + page + pages) % pages;
+        sfx_play(SFX_PAGE);
     } else return;
-    sfx_play(SFX_CURSOR);
     underworld_draw();
 }

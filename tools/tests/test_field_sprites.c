@@ -16,8 +16,9 @@ static int visible_rain(void)
 int main(void)
 {
     fresh_game();
-    CHECK(OT_NPC(6) + 8 <= OT_EMOTE && OT_EMOTE + EMOTE_COUNT * 4 <= OT_ITEM_BALL,
-          "field people and emotes own disjoint OBJ tiles");
+    CHECK(OT_PLAYER + 4 <= field_npc_tile(0) && field_npc_tile(14) + 4 <= OT_EMOTE &&
+          field_npc_tile(15) + 4 <= OT_GRIM_ASH && OT_EMOTE + EMOTE_COUNT * 4 <= OT_ITEM_BALL,
+          "field people (16x16) and emotes own disjoint OBJ tiles");
     CHECK(OT_CARAVAN + 8 <= OT_TO(0) && OT_TO(TO_COUNT - 1) + 4 <= OT_GRIM_ASH &&
           OT_TO(TO_COUNT - 1) + 4 <= OT_TX(0),
           "farm, travel objects, ash, and effects own disjoint OBJ tiles");

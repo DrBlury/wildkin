@@ -1,23 +1,21 @@
 /* world/grim/npcs.inc -- People: PERSON(...), PERSON_KIN(...), WARDEN(...),. Owner: W-GRIM. */
     /* ASHEN FIELDS */
-    PERSON(MAP_ASHEN_FIELDS, 18, 6, SCIENTIST, RIGHT, LOOK, SURVEYOR, LSRC_SURVEYOR, "SURVEYOR ASH", 0),
-    PERSON(MAP_ASHEN_FIELDS, 27, 35, VILLAGER, DOWN, LOOK, ASHFARMER, LSRC_ASHFARMER, "ASH FARMER", 0),
+    PERSON(MAP_ASHEN_FIELDS, 18, 6, SCIENTIST, RIGHT, PACE_H, SURVEYOR, LSRC_SURVEYOR, "SURVEYOR ASH", 0),
+    PERSON(MAP_ASHEN_FIELDS, 27, 35, VILLAGER, DOWN, WANDER, ASHFARMER, LSRC_ASHFARMER, "ASH FARMER", 0),
     PERSON_KIN(MAP_ASHEN_FIELDS, 12, 18, KID, DOWN, WANDER, GRIM_TALK, NO_LORE, SP_CALCIPUP, "KID",
                "My CALCIPUP found a bone twice as big as itself! It's burying it for later. Later is forever."),
     WARDEN(MAP_ASHEN_FIELDS, 24, 10, WARDEN_A, LEFT, 3, TR_ROOK, SP_DREGCROW, "The crows know you now. That's a compliment."),
     WARDEN(MAP_ASHEN_FIELDS, 10, 24, WARDEN_B, DOWN, 4, TR_PENN, NO_KIN, "Pumpkins in the ash. Who'd have thought?"),
     WARDEN(MAP_ASHEN_FIELDS, 34, 23, WARDEN_A, UP, 2, TR_IVO, SP_CALCIPUP, "Dig deep enough here and everything is bones."),
     /* GRAVEWOOD */
-    PERSON_KIN(MAP_GRAVEWOOD, 21, 28, GARDENER, DOWN, LOOK, SEXTON, LSRC_SEXTON, SP_SEXTONE, "SEXTON HOBB", 0),
-    PERSON(MAP_GRAVEWOOD, 17, 32, GRAN, UP, LOOK, MOURNER, LSRC_MOURNER, "MOURNER", 0),
+    PERSON_KIN(MAP_GRAVEWOOD, 21, 28, GARDENER, DOWN, WANDER, SEXTON, LSRC_SEXTON, SP_SEXTONE, "SEXTON HOBB", 0),
+    PERSON(MAP_GRAVEWOOD, 17, 32, GRAN, UP, PACE_H, MOURNER, LSRC_MOURNER, "MOURNER", 0),
     WARDEN(MAP_GRAVEWOOD, 16, 13, WARDEN_B, DOWN, 2, TR_ODA, NO_KIN, "The web holds. Mostly."),
     WARDEN(MAP_GRAVEWOOD, 25, 19, WARDEN_A, LEFT, 4, TR_FENWICK, SP_OSSIHOUND, "My hound likes you. It only growls at the living it doesn't know."),
     WARDEN(MAP_GRAVEWOOD, 36, 22, WARDEN_B, UP, 2, TR_MAB, NO_KIN, "DUSKMERE's east. Follow the lanterns."),
     /* DUSKMERE */
     PERSON(MAP_DUSKMERE, 34, 19, GUIDE, DOWN, STILL, GATEKEEPER, LSRC_GATEKEEPER, "GATE WARDEN OSRIC", 0),
-    PERSON(MAP_DUSKMERE, 19, 18, ELDER, LEFT, LOOK, BELLKEEPER, LSRC_BELLKEEPER, "BELLKEEPER", 0),
-    PERSON(MAP_DUSKMERE, 6, 12, FISHER, LEFT, STILL, GRIM_TALK, NO_LORE, "BOG FISHER",
-           "Black water keeps what it takes. Boots, nets, a cart once. Peat's a slow cook, but a thorough one."),
+    PERSON(MAP_DUSKMERE, 19, 18, ELDER, LEFT, PACE_H, BELLKEEPER, LSRC_BELLKEEPER, "BELLKEEPER", 0),
     PERSON_KIN(MAP_DUSKMERE, 15, 23, KID_B, DOWN, WANDER, GRIM_TALK, NO_LORE, SP_NOXKIT, "KID",
                "Mum says never follow the foxfire into the cypress by the flats. So NOXKIT and I just watch where it goes."),
     PERSON(MAP_DUSKMERE, 22, 11, VILLAGER, DOWN, WANDER, GRIM_TALK, NO_LORE, "LAMPLIGHTER",
@@ -31,7 +29,7 @@
     /* LANTERN CRYPT (dark; wardens stand clear of the only routes) */
     PERSON(MAP_LANTERN_CRYPT, 11, 3, HERMIT, DOWN, STILL, MORWEN, NO_LORE, "HALL MASTER MORWEN", 0),
     WARDEN(MAP_LANTERN_CRYPT, 20, 8, WARDEN_A, LEFT, 1, TR_LUMA, NO_KIN, "In the dark, the walls lie. Trust your feet, not your eyes."),
-    WARDEN(MAP_LANTERN_CRYPT, 6, 10, WARDEN_B, DOWN, 1, TR_TOBIN, NO_KIN, "One wall on the way up is only a shadow. Press on it."),
+    WARDEN(MAP_LANTERN_CRYPT, 6, 10, WARDEN_B, LEFT, 1, TR_TOBIN, NO_KIN, "One wall on the way up is only a shadow. Press on it."),
     WARDEN(MAP_LANTERN_CRYPT, 16, 20, WARDEN_A, LEFT, 1, TR_SABLE, NO_KIN, "Light a candle and a door shuts behind you. The stars on the floor know another way."),
     /* THE OSSUARY */
     WARDEN(MAP_OSSUARY_1, 15, 9, WARDEN_A, DOWN, 3, TR_CORVIN, SP_NOCTAVE, "The deeps are down the east stair."),

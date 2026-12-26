@@ -30,11 +30,11 @@ CC       := arm-none-eabi-gcc
 OBJCOPY  := arm-none-eabi-objcopy
 GBAFIX   := $(shell command -v gbafix)
 HOSTCC   ?= cc
-MGBA_PREFIX ?= /opt/homebrew
+MGBA_PREFIX ?= $(if $(wildcard $(HOME)/.local/mgba/include/mgba/core/core.h),$(HOME)/.local/mgba,/opt/homebrew)
 
 # The GBA's ARM7TDMI: ARMv4T. Thumb + interwork calls is the usual setup.
 ARCH     := -mcpu=arm7tdmi -mthumb -mthumb-interwork
-CFLAGS   := -g -O2 -Wall -Wextra -Wno-missing-field-initializers $(ARCH) -fomit-frame-pointer -ffreestanding -DGBA
+CFLAGS   := -g -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers $(ARCH) -fomit-frame-pointer -ffreestanding -DGBA
 ASFLAGS  := -g -mcpu=arm7tdmi -marm
 # (IWRAM holds ARM code copied from ROM -- the music mixer -- so its segment is RWX by design)
 LDFLAGS  := $(ARCH) -nostartfiles -T gba.ld -Wl,-Map,$(BUILD)/$(TARGET).map -Wl,--no-warn-rwx-segments
@@ -63,13 +63,13 @@ run: $(TARGET).gba
 # test_game.c also runs a tiered round-robin balance simulation.
 test: save-layout
 	@mkdir -p $(BUILD)
-	$(HOSTCC) -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/test_field tools/test_field.c
+	$(HOSTCC) -O2 -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/test_field tools/test_field.c
 	$(BUILD)/test_field
-	$(HOSTCC) -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/test_game tools/test_game.c
+	$(HOSTCC) -O2 -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/test_game tools/test_game.c
 	$(BUILD)/test_game
 	@for t in tools/tests/test_*.c; do \
 		n=$$(basename $$t .c); \
-		$(HOSTCC) -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/$$n $$t || exit 1; \
+		$(HOSTCC) -O2 -std=c11 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -o $(BUILD)/$$n $$t || exit 1; \
 		$(BUILD)/$$n || exit 1; \
 	done
 
