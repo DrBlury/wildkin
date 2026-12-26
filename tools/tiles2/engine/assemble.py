@@ -401,6 +401,13 @@ def build(gf, sname, cap, old):
             overlay_stamps.append(name)
     if cap['has_path']:
         out['path_q'] = rmxp_entries(ts, art['path'], sname + '.path')
+        if art.get('path_alt'):
+            blk, alt_names = art['path_alt']
+            # a path over another ground: edge tiles mix two grounds' colours
+            out['path_alt_q'] = [[ts.add(gf.fit_bank_pix(ts, rmxp_quad(blk, c, v)),
+                                         where='%s.path_alt[%d][%d]' % (sname, c, v))
+                                  for v in range(5)] for c in range(4)]
+            out['path_alt_names'] = list(alt_names)
     if cap['has_path'] and 'water_q' not in out:
         raise ValueError('%s: path without water' % sname)
     # blends
@@ -473,6 +480,9 @@ def build(gf, sname, cap, old):
         res['backdrop'] = tuple(res['backdrop'])
     res['art2'] = art
     res['masses'] = out.get('masses', [])
+    for key in ('path_alt_q', 'path_alt_names'):
+        if key in out:
+            res[key] = out[key]
     return res
 
 

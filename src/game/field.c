@@ -573,10 +573,23 @@ static int same_kind(int v, int x, int y)
     return n == v || (v == CELL_PATH && (is_door_cell(n) || elev_found(x, y)));
 }
 
+/* Whether the ground at (x, y) takes the tileset's second path drawing
+ * (a path through sand or cobbles). A tree counts as its ground. */
+static int path_alt_at(int x, int y)
+{
+    const TilesetDef *t = tset();
+    if (x < 0 || y < 0 || x >= map_w || y >= map_h) return 0;
+    unsigned n = map_cells[y * map_w + x];
+    if (n >= t->meta_count) return 0;
+    if (t->mflags[n] & MTF_OVERLAY) n = map_ground[y * map_w + x];
+    return t->path_alt_of[n];
+}
+
 /* 8x8 autotile quadrants for a path/water cell. */
 static void autotile_quads(int v, int x, int y, u16 out[4])
 {
-    const u16 (*q)[5] = v == CELL_PATH ? tset()->path_q : tset()->water_q;
+    const TilesetDef *t = tset();
+    const u16 (*q)[5] = v == CELL_PATH ? t->path_q : t->water_q;
     static const s8 qdx[4] = { -1, 1, -1, 1 }, qdy[4] = { -1, -1, 1, 1 };
     for (int c = 0; c < 4; c++) {
         if (!q) {
@@ -588,6 +601,11 @@ static void autotile_quads(int v, int x, int y, u16 out[4])
         int ds = same_kind(v, x + qdx[c], y + qdy[c]);
         int variant = vs && hs ? (ds ? 0 : 1) : (vs ? 2 : (hs ? 3 : 4));
         out[c] = q[c][variant];
+        if (v == CELL_PATH && variant && t->path_alt_q) {
+            /* the neighbour this quadrant's edge shows */
+            int nx = x + (variant == 3 ? 0 : qdx[c]), ny = y + (variant == 2 || variant == 4 ? 0 : qdy[c]);
+            if (path_alt_at(nx, ny)) out[c] = t->path_alt_q[c][variant];
+        }
     }
 }
 

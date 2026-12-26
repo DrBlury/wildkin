@@ -199,6 +199,8 @@ def art(ctx):
         'legend': {'.': [('GRASS', 9), ('GRASS2', 3), ('GRASS_C', 3), ('GRASS3', 1)]},
         'water': k.frames('water'), 'water_period': 16,
         'path': k.img('path'),
+        'path_alt': (CM.blend_block(k, k.cells('dirt'), k.cells('cobble'), rim_in='d2', rim_out='c1', seed=9,
+                                    E=3.0, amp=0.5), ['STONE']),
         'stamps': stamps,
         'masses': {'forest': CM.forest_mass(forest)},
         'elev': CM.elev(k, grass, ('c4', 'c3', 'c1', 'c0', 'c2'), shadow_role='g1'),

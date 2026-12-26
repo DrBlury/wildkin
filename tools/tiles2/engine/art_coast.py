@@ -96,6 +96,8 @@ def art(ctx):
         'legend': {'.': [('GRASS', 9), ('GRASS2', 3), ('GRASS_C', 3), ('GRASS3', 1)]},
         'water': k.frames('sea'), 'water_period': 18,
         'path': CM.blend_block(k, k.cells('sand_c'), grass, rim_in='sa2', rim_out='g2', lip='sa4', seed=11),
+        'path_alt': (CM.blend_block(k, k.cells('sand_wet'), sand, seed=13, amp=1.1),
+                     ['SAND', 'SAND2', 'SAND3', 'SALTPAN', 'DUNEGRASS']),
         'blends': {'SAND': k.img('sand_patch')},
         'stamps': stamps,
         'masses': {'forest': CM.forest_mass(forest, 'PINE_TOP', 'PINE_BOTTOM')},

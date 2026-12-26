@@ -587,7 +587,7 @@ def compact(out, candidates):
             for e4 in arr:
                 for e in e4:
                     yield e
-        for key in ('path_q', 'water_q'):
+        for key in ('path_q', 'water_q', 'path_alt_q'):
             for row in out.get(key) or []:
                 for e in row:
                     yield e
@@ -626,7 +626,7 @@ def compact(out, candidates):
     for arr in (out['meta_b'], out['meta_t']):
         for j, e4 in enumerate(arr):
             arr[j] = [fix(e) for e in e4]
-    for key in ('path_q', 'water_q'):
+    for key in ('path_q', 'water_q', 'path_alt_q'):
         if out.get(key):
             out[key] = [[fix(e) for e in row] for row in out[key]]
     for bl in out.get('blends') or []:

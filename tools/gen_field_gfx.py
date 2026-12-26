@@ -1062,6 +1062,8 @@ def finish_tileset(out, name, tag, attrs, ground, overlay, legend, oob, default_
         else:
             if sum(w for (_, w) in spec) != 16:
                 raise ValueError('%s: legend %r weights must sum to 16' % (name, ch))
+            if len(spec) > 8:
+                raise ValueError('%s: legend %r has more than 8 variants' % (name, ch))
             leg[ch] = list(spec)
         if isinstance(leg[ch], list):
             for (t, w) in leg[ch]:
@@ -2392,6 +2394,10 @@ def lint_objects(sets, dec):
         out = sets[sname]
         ts = out['ts']
         gids = [i for i, f in enumerate(out['mflags']) if f & MF_GROUND]
+        if 'art2' in out:
+            # tiles2 sets share material ramps between floors and props (a
+            # plank floor and a crate): lint against the default ground only
+            gids = [out['ground_default']]
         ground_cols = tile_colors(ts, [out['meta_b'][i] for i in gids])
         for i, n in enumerate(out['terrain']):
             if not (out['mflags'][i] & MF_OVERLAY):
@@ -2410,7 +2416,8 @@ def lint_objects(sets, dec):
                                 img.p[(q >> 1) * 8 + y][(q & 1) * 8 + x] = ts.banks[b][k - 1]
             lint_image(img, ground_cols, '%s overlay terrain %s' % (sname, n))
         for d in dec['kinds']:
-            if (sname, d.name) in dec['defs'] and not getattr(d, 'ground_ok', False):
+            if (sname, d.name) in dec['defs'] and not getattr(d, 'ground_ok', False) and \
+                    d.name not in out.get('art2', {}).get('ground_ok', ()):
                 lint_image(dec['art'][(sname, d.name)].frames[0], ground_cols, '%s decor %s' % (sname, d.name))
 
 
@@ -2726,6 +2733,18 @@ def emit_tileset(o, out, docs):
         for e in pieces:
             o.append('    {0x%04X, 0x%04X, 0x%04X, 0x%04X},' % tuple(e))
         o.append('};')
+    if out.get('path_alt_q'):
+        o.append('static const u16 %s_path_alt_quads[4][5] = {' % prefix)
+        for c in range(4):
+            o.append('    {' + ', '.join('0x%04X' % v for v in out['path_alt_q'][c]) + '},')
+        o.append('};')
+        ids = {nm: i for i, nm in enumerate(out['terrain'])}
+        alt_of = [0] * len(out['meta_b'])
+        for nm in out['path_alt_names']:
+            alt_of[ids[nm]] = 1
+        o.append('static const u8 %s_path_alt_of[MT_%s_COUNT] = {' % (prefix, PREFIX))
+        o.append('    ' + ', '.join(str(b) for b in alt_of) + ',')
+        o.append('};')
     # tile animations: one flat block of frames x count tiles each
     anim_rows = []
     for k, (first, frames, period) in enumerate(out['anims']):
@@ -2793,9 +2812,13 @@ def emit_tileset_table(o, sets):
         else:
             o.append('        0, 0, 0,')
         if out.get('masses'):
-            o.append('        %s_mass_of, %s_mass_pick, %s_mass_meta },' % (n, n, n))
+            o.append('        %s_mass_of, %s_mass_pick, %s_mass_meta,' % (n, n, n))
         else:
-            o.append('        0, 0, 0 },')
+            o.append('        0, 0, 0,')
+        if out.get('path_alt_q'):
+            o.append('        %s_path_alt_quads, %s_path_alt_of },' % (n, n))
+        else:
+            o.append('        0, 0 },')
     o.append('};')
     o.append('')
 
@@ -2962,7 +2985,7 @@ def write_header(sets, dec, chars, item, emotes, path):
     A('typedef struct { u16 tile, count; u8 frames, period; const u32 *data; } TileAnim;')
     A('/* Map character -> metatile: SIMPLE id[0]; VARIANT picks by cell hash % 16')
     A(' * through cumulative weights w[]; PATH / WATER are autotiled. */')
-    A('typedef struct { u8 kind, n; u8 w[4]; u16 id[4]; } LegendEntry;')
+    A('typedef struct { u8 kind, n; u8 w[8]; u16 id[8]; } LegendEntry;')
     A('/* Elevation art (tools/elevation.py, docs/ELEVATION.md): map entries per')
     A(' * 8x8 quadrant (TL, TR, BL, BR), autotiled by src/game/elev.c. */')
     A('typedef struct ElevArt {')
@@ -2998,7 +3021,7 @@ def write_header(sets, dec, chars, item, emotes, path):
     A('     * group the metatile is the surrounding ground of (edges fade into it) */')
     A('    const u8 *blend_of, *blend_outer;')
     A('    const u16 (*blend_q)[2][4][5];     /* [group][edge set][quadrant][variant], variant 0 unused */')
-    A('    /* masses (field.c mass_quads), 0 when the tileset has none: overlay')
+    A('    /* masses (field.c mass_piece), 0 when the tileset has none: overlay')
     A('     * cells of one group (a forest of TREE_TOP / TREE_BOTTOM) are drawn')
     A('     * as one canopy: mass_of = group + 1 of each metatile; the piece of')
     A('     * a cell comes from its eight neighbours (bits N NE E SE S SW W NW,')
@@ -3006,6 +3029,11 @@ def write_header(sets, dec, chars, item, emotes, path):
     A('    const u8 *mass_of;')
     A('    const u16 (*mass_pick)[256];       /* [group][neighbour mask] -> piece */')
     A('    const u16 (*mass_meta)[4];         /* piece -> overlay entries (TL, TR, BL, BR) */')
+    A('    /* a second path drawing for paths through one other ground (sand,')
+    A('     * cobbles): a path quadrant whose edge faces a cell of that ground')
+    A('     * (path_alt_of) takes path_alt_q (field.c autotile_quads); 0 = none */')
+    A('    const u16 (*path_alt_q)[5];')
+    A('    const u8 *path_alt_of;')
     A('} TilesetDef;')
     A('')
     DOCS = {'town': TOWN_TERRAIN_DOC, 'wild': terrain_wild.WILD_TERRAIN_DOC,
